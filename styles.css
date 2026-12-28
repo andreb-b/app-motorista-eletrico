@@ -186,7 +186,7 @@ footer {
   flex: 1 1 0;
   min-width: 0;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -256,3 +256,20 @@ footer {
 .cartao-senha input[type="password"]{font-family:inherit;font-size:18px;font-weight:600;width:190px;padding:10px;border-radius:10px;border:1px solid rgba(125,211,252,.4);background:var(--azul);color:var(--texto)}
 #erro-senha-app{color:var(--despesa);min-height:20px}
 .botao-sair-senha{font-family:inherit;font-size:12px;padding:6px 10px;border-radius:999px;cursor:pointer;background:transparent;color:var(--texto-suave);border:1px solid rgba(125,211,252,.35)}
+
+/* Menu "Mais": telas extras da planilha, sobe acima das abas */
+.menu-mais {
+  position: fixed; right: 8px; z-index: 30;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  min-width: 190px; padding: 6px;
+  background: var(--azul); border: 1px solid rgba(125, 211, 252, 0.35);
+  border-radius: 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+.menu-mais[hidden] { display: none; }
+.menu-mais button {
+  display: block; width: 100%; text-align: left;
+  font-family: inherit; font-size: 15px; font-weight: 600;
+  color: var(--texto); background: none; border: 0; border-radius: 9px;
+  padding: 12px 14px; cursor: pointer;
+}
+.menu-mais button:active, .menu-mais button:hover { background: rgba(125, 211, 252, 0.16); }

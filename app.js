@@ -66,14 +66,37 @@
     });
   }
 
-  document.querySelectorAll(".abas button").forEach(function (botao) {
-    botao.addEventListener("click", function () {
-      document.querySelectorAll(".abas button").forEach(function (b) { b.classList.remove("ativa"); });
-      document.querySelectorAll(".tela").forEach(function (t) { t.classList.remove("ativa"); });
-      botao.classList.add("ativa");
-      $("tela-" + botao.dataset.tela).classList.add("ativa");
-    });
+  var menuMais = $("menu-mais");
+  var botaoMais = $("botao-mais");
+  function fecharMenuMais() {
+    if (menuMais) menuMais.hidden = true;
+    if (botaoMais) botaoMais.setAttribute("aria-expanded", "false");
+  }
+  function abrirTela(nome, botaoAtivo) {
+    document.querySelectorAll(".abas button").forEach(function (b) { b.classList.remove("ativa"); });
+    document.querySelectorAll(".tela").forEach(function (t) { t.classList.remove("ativa"); });
+    if (botaoAtivo) botaoAtivo.classList.add("ativa");
+    $("tela-" + nome).classList.add("ativa");
+    fecharMenuMais();
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll(".abas button[data-tela]").forEach(function (botao) {
+    botao.addEventListener("click", function () { abrirTela(botao.dataset.tela, botao); });
   });
+  if (botaoMais && menuMais) {
+    botaoMais.addEventListener("click", function (e) {
+      e.stopPropagation();
+      var abrir = menuMais.hidden;
+      menuMais.hidden = !abrir;
+      botaoMais.setAttribute("aria-expanded", abrir ? "true" : "false");
+    });
+    menuMais.querySelectorAll("button[data-tela]").forEach(function (botao) {
+      botao.addEventListener("click", function () { abrirTela(botao.dataset.tela, botaoMais); });
+    });
+    document.addEventListener("click", function (e) {
+      if (!menuMais.hidden && !menuMais.contains(e.target)) fecharMenuMais();
+    });
+  }
 
   var botaoSairSenha = $("botao-sair-senha");
   if (botaoSairSenha) botaoSairSenha.addEventListener("click", function () {
