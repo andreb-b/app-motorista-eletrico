@@ -135,6 +135,7 @@
           kmDia: numero(m["Meta_km_dia"]),
           custoEnergiaKm: numero(p["Custo por km Combutivel"]),
           custoFixoDia: (function () {
+            if (numero(r.custoFixoDia) > 0) return numero(r.custoFixoDia);
             var fontes = [p, m, r.custoCarroEletrico || {}];
             for (var i = 0; i < fontes.length; i++) {
               for (var chave in fontes[i]) {
@@ -152,10 +153,11 @@
         var linhas = ((r.diarioJan || {}).resumo || []).slice(6).filter(function (l) {
           return l && typeof l[1] === "string" && /^\d{4}-\d{2}-\d{2}/.test(l[1]);
         });
-        var brutoMes = 0, kmMes = 0, diasTrabalhados = 0;
+        var brutoMes = 0, kmMes = 0, diasTrabalhados = 0, lucroMes = 0;
         linhas.forEach(function (l) {
           brutoMes += numero(l[2]);
           kmMes += numero(l[4]);
+          lucroMes += numero(l[11]);
           if (numero(l[2]) > 0 || numero(l[4]) > 0) diasTrabalhados++;
         });
 
@@ -248,6 +250,7 @@
           metas: metas,
           janeiro: {
             bruto: brutoMes,
+            lucroLimpo: lucroMes,
             km: kmMes,
             diasTrabalhados: diasTrabalhados,
             comecou: brutoMes > 0 || kmMes > 0
@@ -260,6 +263,7 @@
           ultimoFechamentoPlanilha: ultimoFechamentoPlanilha,
           abertura: abertura,
           ultimoFechamento: ultimoFechamento,
+          revisao: r.revisao || r.proximaRevisao || r.revisoes || null,
           eventos: (r.eventos || []).filter(function (e) { return e && e.Data >= hojeISO; })
             .sort(function (a, b) { return a.Data < b.Data ? -1 : 1; })
         };

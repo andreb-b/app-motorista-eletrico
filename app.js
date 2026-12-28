@@ -849,35 +849,115 @@
   });
 
   // ---------- Dados ao vivo ----------
+  function htmlEvento(e, comData) {
+    var data = e.Data.split("-").reverse().join("/");
+    var top = e.Pico && /top/i.test(e.Pico)
+      ? ' <span class="badge-top">TOP</span>' : "";
+    var ponto = [e.Local, e.Endereco, e.Bairro].filter(Boolean).join(" · ");
+    return '<p class="evento">' +
+      (comData ? "<strong>" + esc(data) +
+        (e.Dia ? " (" + esc(e.Dia) + ")" : "") + "</strong> · " : "") +
+      esc(e.Evento) + top +
+      (ponto ? '<br><span class="detalhe">📍 ' + esc(ponto) + "</span>" : "") +
+      ((e.Inicio || e.Saida_estimada)
+        ? '<br><span class="detalhe">' +
+          (e.Inicio ? "início " + esc(e.Inicio) : "") +
+          (e.Inicio && e.Saida_estimada ? " · " : "") +
+          (e.Saida_estimada ? esc(e.Saida_estimada) : "") +
+          (e.Pico && !/top/i.test(e.Pico) ? " · pico " + esc(e.Pico) : "") +
+          "</span>" : "") +
+      "</p>";
+  }
+
+  // Hoje mostra SÓ os eventos da data atual; os seguintes vão pra
+  // seção pequena "Próximos", separados — nunca misturados no dia.
   function renderEventos(eventos) {
     var hoje = hojeISO();
     var doDia = eventos.filter(function (e) { return e.Data === hoje; });
-    var lista = doDia.length ? doDia : eventos.slice(0, 3);
-    $("eventos-titulo").textContent = doDia.length
-      ? "Eventos do dia"
-      : "Eventos do dia · nenhum hoje, próximos:";
-    if (!lista.length) {
-      $("lista-eventos").innerHTML =
-        '<p class="detalhe">Nenhum evento próximo na planilha 2027.</p>';
-      return;
+    var proximos = eventos.filter(function (e) { return e.Data > hoje; }).slice(0, 3);
+    $("eventos-titulo").textContent = "Eventos do dia";
+    $("lista-eventos").innerHTML = doDia.length
+      ? doDia.map(function (e) { return htmlEvento(e, false); }).join("")
+      : '<p class="detalhe">Sem evento hoje.</p>';
+    $("proximos-eventos").hidden = !proximos.length;
+    $("lista-proximos-eventos").innerHTML =
+      proximos.map(function (e) { return htmlEvento(e, true); }).join("");
+  }
+
+  // Inteligência: resumo estratégico só com o que a API já entrega
+  // (metas, janeiro, custo fixo, revisão se vier). Sem dado = diz que
+  // não tem, nunca inventa número.
+  function renderInteligencia(d) {
+    var el = $("inteligencia-conteudo");
+    if (!el || !d) return;
+    var metas = d.metas, jan = d.janeiro;
+    var L = [];
+    function cartao(rotulo, valor, detalhe, classe) {
+      L.push('<div class="cartao"><span class="rotulo">' + rotulo +
+        '</span><strong' + (classe ? ' class="' + classe + '"' : "") + ">" +
+        valor + "</strong>" + (detalhe ? '<span class="detalhe">' + detalhe +
+        "</span>" : "") + "</div>");
     }
-    $("lista-eventos").innerHTML = lista.map(function (e) {
-      var data = e.Data.split("-").reverse().join("/");
-      var top = e.Pico && /top/i.test(e.Pico)
-        ? ' <span class="badge-top">TOP</span>' : "";
-      var ponto = [e.Local, e.Endereco, e.Bairro].filter(Boolean).join(" · ");
-      return '<p class="evento"><strong>' + esc(data) +
-        (e.Dia ? " (" + esc(e.Dia) + ")" : "") + "</strong> · " + esc(e.Evento) + top +
-        (ponto ? '<br><span class="detalhe">📍 ' + esc(ponto) + "</span>" : "") +
-        ((e.Inicio || e.Saida_estimada)
-          ? '<br><span class="detalhe">' +
-            (e.Inicio ? "início " + esc(e.Inicio) : "") +
-            (e.Inicio && e.Saida_estimada ? " · " : "") +
-            (e.Saida_estimada ? esc(e.Saida_estimada) : "") +
-            (e.Pico && !/top/i.test(e.Pico) ? " · pico " + esc(e.Pico) : "") +
-            "</span>" : "") +
-        "</p>";
-    }).join("");
+    var hoje = new Date();
+    var ultimoDiaMes = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate();
+    // Em dezembro/2026 o mês da planilha é janeiro/2027 (ainda não
+    // começou): dias restantes contam o mês inteiro, sem fingir ritmo.
+    var mesComecou = jan.comecou;
+    var diasRestantes = mesComecou
+      ? Math.max(0, ultimoDiaMes - hoje.getDate()) : ultimoDiaMes;
+    var pctMes = metas.metaMensal > 0 ? (jan.bruto / metas.metaMensal) * 100 : 0;
+    var falta = Math.max(0, metas.metaMensal - jan.bruto);
+    L.push('<div class="cartao destaque"><span class="rotulo">Meta do mês · progresso</span>' +
+      '<strong class="numero-grande">' + reais(jan.bruto) + "</strong>" +
+      '<div class="barra-meta"><div style="width:' + Math.min(100, pctMes) +
+      '%"></div></div><span class="detalhe">' + num(pctMes, 0) +
+      "% da meta mensal de " + reais(metas.metaMensal) + " · " +
+      jan.diasTrabalhados + " dia(s) trabalhado(s) · " +
+      num(jan.km, 0) + " km no mês</span></div>");
+    L.push('<div class="grade">');
+    cartao("Falta pra meta do mês", falta > 0 ? reais(falta) : "Meta batida 🎉",
+      diasRestantes > 0 && falta > 0
+        ? reais(falta / diasRestantes) + "/dia nos " + diasRestantes +
+          " dia(s) restantes (meta diária " + reais(metas.metaDiaria) + ")"
+        : "");
+    if (mesComecou && jan.diasTrabalhados > 0) {
+      var mediaDia = jan.bruto / jan.diasTrabalhados;
+      cartao("Projeção no ritmo atual",
+        reais(jan.bruto + mediaDia * diasRestantes),
+        "média de " + reais(mediaDia) + "/dia trabalhado × " +
+        diasRestantes + " dia(s) restantes + o já feito");
+      cartao("Média por dia trabalhado", reais(mediaDia),
+        "meta diária " + reais(metas.metaDiaria));
+    } else {
+      cartao("Projeção no ritmo atual", "—",
+        "sem dias trabalhados no mês ainda — projeção entra com o primeiro fechamento");
+    }
+    if (jan.lucroLimpo) {
+      cartao("Lucro limpo do mês", reais(jan.lucroLimpo),
+        "do DIÁRIO UBER JAN da planilha", jan.lucroLimpo >= 0 ? "lucro" : "despesa");
+    }
+    cartao("Custo fixo do dia",
+      metas.custoFixoDia > 0 ? reais(metas.custoFixoDia) : "—",
+      metas.custoFixoDia > 0
+        ? "carro, por dia — entra no lucro limpo do fechamento"
+        : "a planilha ainda não entrega esse valor", "despesa");
+    cartao("Meta diária · bruto", reais(metas.metaDiaria),
+      reais(metas.metaHora) + "/h · " + reais(metas.metaKm) + "/km média · " +
+      Math.round(metas.kmDia) + " km/dia de premissa");
+    var rev = d.revisao;
+    if (rev) {
+      var revTexto = typeof rev === "string" ? rev
+        : [rev.data || rev.Data, rev.local || rev.Local,
+           rev.kmLimite ? "limite " + rev.kmLimite + " km" : null,
+           rev.faltamKm != null ? "faltam " + rev.faltamKm + " km" : null]
+          .filter(Boolean).join(" · ");
+      cartao("Próxima revisão", esc(revTexto || "—"), "da planilha 2027");
+    } else {
+      cartao("Próxima revisão", "—",
+        "a planilha ainda não entrega a revisão pra esta tela");
+    }
+    L.push("</div>");
+    el.innerHTML = L.join("");
   }
 
   window.DataLayer.carregar().then(function (d) {
@@ -906,6 +986,7 @@
       : "Janeiro/2027 está zerado na planilha — o mês começa no primeiro turno de 2027. Dezembro/2026 continua no app e na planilha 2026.";
 
     renderEventos(d.eventos);
+    renderInteligencia(d);
     // Preço de energia replicado da base (abertura/último fechamento)
     // se o registro já estava aberto antes dos dados chegarem.
     var regAberto = lerDia();
@@ -927,6 +1008,9 @@
     $("hoje-data").textContent = "Sem conexão com a planilha 2027";
     $("hoje-progresso").textContent = "Meta indisponível sem conexão.";
     $("lista-eventos").innerHTML = '<p class="detalhe">Eventos indisponíveis sem conexão.</p>';
+    $("proximos-eventos").hidden = true;
+    $("inteligencia-conteudo").innerHTML =
+      '<p class="detalhe">Inteligência indisponível sem conexão com a planilha 2027.</p>';
     atualizarTelaHoje();
   });
 

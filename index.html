@@ -62,6 +62,10 @@
     <div class="cartao" id="cartao-eventos">
       <span class="rotulo" id="eventos-titulo">Eventos do dia</span>
       <div id="lista-eventos"><p class="detalhe">Carregando…</p></div>
+      <div id="proximos-eventos" class="proximos-eventos" hidden>
+        <span class="rotulo">Próximos</span>
+        <div id="lista-proximos-eventos"></div>
+      </div>
     </div>
 
     <button id="botao-iniciar" class="botao-iniciar" type="button">▶ Iniciar trabalho</button>
@@ -188,6 +192,15 @@
     </div>
   </section>
 
+  <!-- INTELIGÊNCIA (resumo estratégico, só dados que a API já dá) -->
+  <section id="tela-inteligencia" class="tela">
+    <p class="rotulo-data">Inteligência · resumo estratégico · planilha 2027 ao vivo</p>
+    <div id="inteligencia-conteudo">
+      <p class="detalhe">Carregando da planilha 2027…</p>
+    </div>
+    <p class="detalhe">Só entram números que a planilha já entrega: meta e progresso do mês, falta pra meta, projeção no ritmo atual, custo fixo do dia e revisão quando a planilha informar. Sem dado, o cartão diz isso — nada é inventado.</p>
+  </section>
+
   <!-- MÊS -->
   <section id="tela-mes" class="tela">
     <p class="rotulo-data">Mês · janeiro/2027 · planilha 2027 ao vivo</p>
@@ -249,6 +262,7 @@
 <nav class="abas" aria-label="Telas">
   <button type="button" data-tela="hoje" class="ativa">Hoje</button>
   <button type="button" data-tela="performance">Performance</button>
+  <button type="button" data-tela="inteligencia">Inteligência</button>
   <button type="button" data-tela="mes">Mês</button>
   <button type="button" data-tela="metas">Metas</button>
   <button type="button" data-tela="carga">Carga</button>

@@ -185,7 +185,7 @@ footer {
 .abas button {
   flex: 1;
   font-family: inherit;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
   padding: 16px 8px calc(16px + env(safe-area-inset-bottom));
   background: none;
@@ -207,6 +207,8 @@ footer {
   border-radius: 16px; padding: 16px; font-size: 15px; margin-bottom: 12px;
 }
 .evento { margin: 6px 0; font-size: 15px; }
+.proximos-eventos { border-top: 1px solid rgba(125, 211, 252, 0.25); padding-top: 8px; margin-top: 4px; }
+.proximos-eventos .evento { font-size: 13px; color: var(--texto-suave); margin: 3px 0; }
 .resumo-texto p { margin: 4px 0; font-size: 16px; }
 #turno-cronometro { font-variant-numeric: tabular-nums; }
 
