@@ -1,5 +1,5 @@
 // Service worker: offline básico (cache dos arquivos do app).
-var CACHE = "motorista-eletrico-v1";
+var CACHE = "motorista-eletrico-v2";
 var ARQUIVOS = [
   "./",
   "./index.html",
@@ -31,7 +31,7 @@ self.addEventListener("activate", function (e) {
 self.addEventListener("fetch", function (e) {
   if (e.request.method !== "GET") return;
   e.respondWith(
-    fetch(e.request).then(function (resposta) {
+    fetch(e.request, { cache: "no-store" }).then(function (resposta) {
       var copia = resposta.clone();
       caches.open(CACHE).then(function (c) { c.put(e.request, copia); });
       return resposta;

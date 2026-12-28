@@ -255,17 +255,24 @@ footer {
 .cartao-senha label{justify-content:space-between}
 .cartao-senha input[type="password"]{font-family:inherit;font-size:18px;font-weight:600;width:190px;padding:10px;border-radius:10px;border:1px solid rgba(125,211,252,.4);background:var(--azul);color:var(--texto)}
 #erro-senha-app{color:var(--despesa);min-height:20px}
-.botao-sair-senha{font-family:inherit;font-size:12px;padding:6px 10px;border-radius:999px;cursor:pointer;background:transparent;color:var(--texto-suave);border:1px solid rgba(125,211,252,.35)}
-
-/* Menu "Mais": telas extras da planilha, sobe acima das abas */
+/* Menu "Mais": telas extras da planilha, sobe acima das abas.
+   Visibilidade pela classe .aberto (não só pelo atributo hidden),
+   z-index alto e fundo sólido pra nunca ficar atrás das abas. */
 .menu-mais {
-  position: fixed; right: 8px; z-index: 30;
-  bottom: calc(64px + env(safe-area-inset-bottom));
-  min-width: 190px; padding: 6px;
-  background: var(--azul); border: 1px solid rgba(125, 211, 252, 0.35);
-  border-radius: 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  display: none;
+  position: fixed; right: 8px; z-index: 60;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  width: min(240px, calc(100vw - 16px)); padding: 6px;
+  background: #0f3a63; border: 1px solid rgba(125, 211, 252, 0.55);
+  border-radius: 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
 }
-.menu-mais[hidden] { display: none; }
+.menu-mais.aberto { display: block; }
+.menu-mais-separador { border-top: 1px solid rgba(125, 211, 252, 0.3); margin: 6px 4px; }
+.menu-mais-rotulo {
+  display: block; padding: 4px 14px 0;
+  font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--texto-suave);
+}
 .menu-mais button {
   display: block; width: 100%; text-align: left;
   font-family: inherit; font-size: 15px; font-weight: 600;

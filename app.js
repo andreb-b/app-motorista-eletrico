@@ -69,8 +69,15 @@
   var menuMais = $("menu-mais");
   var botaoMais = $("botao-mais");
   function fecharMenuMais() {
-    if (menuMais) menuMais.hidden = true;
+    if (menuMais) { menuMais.hidden = true; menuMais.classList.remove("aberto"); }
     if (botaoMais) botaoMais.setAttribute("aria-expanded", "false");
+  }
+  function alternarMenuMais() {
+    if (!menuMais || !botaoMais) return;
+    var abrir = !menuMais.classList.contains("aberto");
+    menuMais.hidden = !abrir;
+    menuMais.classList.toggle("aberto", abrir);
+    botaoMais.setAttribute("aria-expanded", abrir ? "true" : "false");
   }
   function abrirTela(nome, botaoAtivo) {
     document.querySelectorAll(".abas button").forEach(function (b) { b.classList.remove("ativa"); });
@@ -86,20 +93,19 @@
   if (botaoMais && menuMais) {
     botaoMais.addEventListener("click", function (e) {
       e.stopPropagation();
-      var abrir = menuMais.hidden;
-      menuMais.hidden = !abrir;
-      botaoMais.setAttribute("aria-expanded", abrir ? "true" : "false");
+      alternarMenuMais();
     });
     menuMais.querySelectorAll("button[data-tela]").forEach(function (botao) {
       botao.addEventListener("click", function () { abrirTela(botao.dataset.tela, botaoMais); });
     });
     document.addEventListener("click", function (e) {
-      if (!menuMais.hidden && !menuMais.contains(e.target)) fecharMenuMais();
+      if (menuMais.classList.contains("aberto") && !menuMais.contains(e.target)) fecharMenuMais();
     });
   }
 
   var botaoSairSenha = $("botao-sair-senha");
   if (botaoSairSenha) botaoSairSenha.addEventListener("click", function () {
+    fecharMenuMais();
     window.DataLayer.sair().then(function () { location.reload(); });
   });
 
