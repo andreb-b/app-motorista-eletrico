@@ -183,11 +183,16 @@ footer {
 }
 
 .abas button {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
   font-family: inherit;
-  font-size: 15px;
+  font-size: 12px;
   font-weight: 600;
-  padding: 16px 8px calc(16px + env(safe-area-inset-bottom));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 52px;
+  padding: 16px 2px calc(16px + env(safe-area-inset-bottom));
   background: none;
   border: 0;
   color: var(--texto-suave);
@@ -199,6 +204,7 @@ footer {
 @media (min-width: 760px) {
   .numero-grande { font-size: 48px; }
   .topo h1 { font-size: 32px; }
+  .abas button { font-size: 15px; }
 }
 
 .selo-vivo { background: var(--verde); color: #052e16; }
