@@ -913,6 +913,49 @@
       proximos.map(function (e) { return htmlEvento(e, true); }).join("");
   }
 
+  // Diário: dias de janeiro/2027 que a planilha já entregou
+  // (DIÁRIO UBER JAN via API), em tabela simples. Só dia com bruto ou
+  // km registrado entra (filtro na camada de dados); lucro limpo só
+  // aparece quando a planilha entrega o número — senão "—".
+  function renderDiario(d) {
+    var el = $("diario-conteudo");
+    if (!el || !d) return;
+    var dias = (d.janeiro && d.janeiro.dias) || [];
+    if (!dias.length) {
+      el.innerHTML = '<div class="cartao">' +
+        '<span class="rotulo">Nenhum dia ainda</span>' +
+        '<p class="detalhe">Janeiro/2027 ainda não tem dia trabalhado ' +
+        'no DIÁRIO UBER JAN da planilha — o diário começa a encher no ' +
+        'primeiro fechamento de 2027. Nenhum número é mostrado aqui ' +
+        'antes disso.</p></div>';
+      return;
+    }
+    var linhas = dias.map(function (dia) {
+      var dataFmt = dia.data.split("-").reverse().join("/");
+      var semana = new Date(dia.data + "T12:00:00")
+        .toLocaleDateString("pt-BR", { weekday: "short" });
+      var lucro = dia.lucroLimpo === null || dia.lucroLimpo === undefined
+        ? "—"
+        : '<span class="' + (dia.lucroLimpo >= 0 ? "lucro" : "despesa") +
+          '">' + reais(dia.lucroLimpo) + "</span>";
+      return "<tr><td>" + esc(dataFmt) +
+        ' <span class="detalhe">(' + esc(semana) + ")</span></td>" +
+        '<td class="numero">' +
+        (dia.bruto === null || dia.bruto === undefined
+          ? "—" : reais(dia.bruto)) + "</td>" +
+        '<td class="numero">' + lucro + "</td></tr>";
+    }).join("");
+    el.innerHTML = '<div class="cartao">' +
+      '<span class="rotulo">Dias trabalhados · ' + dias.length + "</span>" +
+      '<table class="tabela-diario"><thead><tr>' +
+      "<th>Data</th><th class=\"numero\">Bruto</th>" +
+      "<th class=\"numero\">Lucro limpo</th>" +
+      "</tr></thead><tbody>" + linhas + "</tbody></table>" +
+      '<p class="detalhe">Do DIÁRIO UBER JAN da planilha 2027: bruto ' +
+      "Uber+99 do dia e lucro limpo da planilha, quando ela entrega. " +
+      "Só entram dias com bruto ou km registrados.</p></div>";
+  }
+
   // Inteligência: resumo estratégico só com o que a API já entrega
   // (metas, janeiro, custo fixo, revisão se vier). Sem dado = diz que
   // não tem, nunca inventa número.
@@ -1015,6 +1058,7 @@
       : "Janeiro/2027 está zerado na planilha — o mês começa no primeiro turno de 2027. Dezembro/2026 continua no app e na planilha 2026.";
 
     renderEventos(d.eventos);
+    renderDiario(d);
     renderInteligencia(d);
     // Preço de energia replicado da base (abertura/último fechamento)
     // se o registro já estava aberto antes dos dados chegarem.
@@ -1038,6 +1082,8 @@
     $("hoje-progresso").textContent = "Meta indisponível sem conexão.";
     $("lista-eventos").innerHTML = '<p class="detalhe">Eventos indisponíveis sem conexão.</p>';
     $("proximos-eventos").hidden = true;
+    $("diario-conteudo").innerHTML =
+      '<div class="cartao"><p class="detalhe">Diário indisponível sem conexão com a planilha 2027.</p></div>';
     $("inteligencia-conteudo").innerHTML =
       '<p class="detalhe">Inteligência indisponível sem conexão com a planilha 2027.</p>';
     atualizarTelaHoje();

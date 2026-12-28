@@ -154,11 +154,27 @@
           return l && typeof l[1] === "string" && /^\d{4}-\d{2}-\d{2}/.test(l[1]);
         });
         var brutoMes = 0, kmMes = 0, diasTrabalhados = 0, lucroMes = 0;
+        // Dias do diário pra tela Diário: só dia com bruto ou km
+        // registrado (janeiro zerado = lista vazia, sem inventar).
+        // Lucro limpo só quando a planilha entrega número na coluna 11
+        // (pode ser negativo); sem número, null e a tela mostra "—".
+        var diasDiario = [];
         linhas.forEach(function (l) {
           brutoMes += numero(l[2]);
           kmMes += numero(l[4]);
           lucroMes += numero(l[11]);
-          if (numero(l[2]) > 0 || numero(l[4]) > 0) diasTrabalhados++;
+          if (numero(l[2]) > 0 || numero(l[4]) > 0) {
+            diasTrabalhados++;
+            diasDiario.push({
+              data: l[1].slice(0, 10),
+              bruto: typeof l[2] === "number" && isFinite(l[2]) ? l[2] : null,
+              lucroLimpo: typeof l[11] === "number" && isFinite(l[11])
+                ? l[11] : null
+            });
+          }
+        });
+        diasDiario.sort(function (a, b) {
+          return a.data < b.data ? -1 : a.data > b.data ? 1 : 0;
         });
 
         // Base do dia vinda da planilha, em ordem de recência:
@@ -253,6 +269,7 @@
             lucroLimpo: lucroMes,
             km: kmMes,
             diasTrabalhados: diasTrabalhados,
+            dias: diasDiario,
             comecou: brutoMes > 0 || kmMes > 0
           },
           hoje: linhaHoje ? {

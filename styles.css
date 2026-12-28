@@ -216,6 +216,19 @@ footer {
 .proximos-eventos { border-top: 1px solid rgba(125, 211, 252, 0.25); padding-top: 8px; margin-top: 4px; }
 .proximos-eventos .evento { font-size: 13px; color: var(--texto-suave); margin: 3px 0; }
 .resumo-texto p { margin: 4px 0; font-size: 16px; }
+/* Diário: tabela simples de dias, números à direita e alinhados */
+.tabela-diario { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tabela-diario th, .tabela-diario td {
+  padding: 8px 6px; text-align: left;
+  border-bottom: 1px solid rgba(125, 211, 252, 0.18);
+}
+.tabela-diario th {
+  font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--texto-suave); font-weight: 600;
+}
+.tabela-diario .numero {
+  text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
 #turno-cronometro { font-variant-numeric: tabular-nums; }
 
 .botao-iniciar {

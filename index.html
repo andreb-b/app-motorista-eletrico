@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261228-mais2">
+<link rel="stylesheet" href="styles.css?v=20261228-diario1">
 </head>
 <body>
 <div id="tela-senha" class="tela-senha" hidden>
@@ -252,6 +252,14 @@
     </div>
     <p class="detalhe">Curva do carro: 66 kW até 66%, 44 kW até 85%, 27 kW até 95%, 13 kW até 100%. Carga dividida conta a sessão inteira a 47% da potência do totem.</p>
   </section>
+  <!-- DIÁRIO (dias de janeiro/2027 vindos da planilha) -->
+  <section id="tela-diario" class="tela">
+    <p class="rotulo-data">Diário · janeiro/2027</p>
+    <div id="diario-conteudo">
+      <div class="cartao"><p class="detalhe">Carregando o diário da planilha 2027…</p></div>
+    </div>
+  </section>
+
   <!-- RANKING (em construção) -->
   <section id="tela-ranking" class="tela">
     <p class="rotulo-data">Ranking</p>
@@ -328,6 +336,7 @@
 </footer>
 
 <div id="menu-mais" class="menu-mais" hidden role="menu" aria-label="Outras telas">
+  <button type="button" data-tela="diario" role="menuitem">Diário</button>
   <button type="button" data-tela="ranking" role="menuitem">Ranking</button>
   <button type="button" data-tela="jornada" role="menuitem">Jornada</button>
   <button type="button" data-tela="desempenho" role="menuitem">Desempenho</button>
@@ -350,8 +359,8 @@
   <button type="button" id="botao-mais" aria-haspopup="menu" aria-expanded="false">Mais</button>
 </nav>
 
-<script src="config.js?v=20261228-mais2"></script>
-<script src="data.js?v=20261228-mais2"></script>
-<script src="app.js?v=20261228-mais2"></script>
+<script src="config.js?v=20261228-diario1"></script>
+<script src="data.js?v=20261228-diario1"></script>
+<script src="app.js?v=20261228-diario1"></script>
 </body>
 </html>
