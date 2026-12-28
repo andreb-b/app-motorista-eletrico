@@ -1,0 +1,573 @@
+// Camada de dados: lê e grava na planilha 2027 via Apps Script
+// (config.js). Sem demo disfarçado: se a API falhar, as telas mostram
+// erro claro e o registro do dia NÃO é apagado.
+(function () {
+  "use strict";
+
+  var cache = null;
+  var CHAVE_SENHA = "senhaAppMotoristaEletrico";
+  var senhaSessao = null;
+  var pedidoSenha = null;
+
+  function senhaSalva() {
+    try { return localStorage.getItem(CHAVE_SENHA) || null; }
+    catch (e) { return null; }
+  }
+  function guardarSenha(senha, salvar) {
+    senhaSessao = senha;
+    try {
+      if (salvar) localStorage.setItem(CHAVE_SENHA, senha);
+      else localStorage.removeItem(CHAVE_SENHA);
+    } catch (e) { /* segue só nesta sessão */ }
+  }
+  function esquecerSenha() {
+    senhaSessao = null;
+    cache = null;
+    try { localStorage.removeItem(CHAVE_SENHA); } catch (e) {}
+  }
+  function pedirSenha(mensagem) {
+    if (pedidoSenha) return pedidoSenha;
+    pedidoSenha = new Promise(function (resolve) {
+      var tela = document.getElementById("tela-senha");
+      var form = document.getElementById("form-senha");
+      var campo = document.getElementById("campo-senha-app");
+      var salvar = document.getElementById("salvar-senha-app");
+      var erro = document.getElementById("erro-senha-app");
+      if (!tela || !form || !campo) {
+        var digitada = window.prompt("Senha do app") || "";
+        guardarSenha(digitada, false);
+        resolve(digitada);
+        return;
+      }
+      erro.textContent = mensagem || "";
+      campo.value = "";
+      tela.hidden = false;
+      setTimeout(function () { campo.focus(); }, 0);
+      form.onsubmit = function (ev) {
+        ev.preventDefault();
+        var senha = campo.value.trim();
+        if (!senha) { erro.textContent = "Digite a senha do app."; return; }
+        guardarSenha(senha, !!(salvar && salvar.checked));
+        tela.hidden = true;
+        campo.value = "";
+        resolve(senha);
+      };
+    }).then(function (senha) { pedidoSenha = null; return senha; });
+    return pedidoSenha;
+  }
+  function obterSenha(mensagem) {
+    if (mensagem) return pedirSenha(mensagem);
+    if (senhaSessao) return Promise.resolve(senhaSessao);
+    var salva = senhaSalva();
+    if (salva) { senhaSessao = salva; return Promise.resolve(salva); }
+    return pedirSenha("");
+  }
+  function erroSenha() {
+    var e = new Error("Senha recusada pela planilha");
+    e.senhaRecusada = true;
+    return e;
+  }
+
+  function buscar() {
+    if (cache) return cache;
+    var url = window.APP_CONFIG.ENDPOINT;
+    if (!url) return Promise.reject(new Error("Endpoint não configurado"));
+    function tentar(mensagem) {
+      return obterSenha(mensagem).then(function (senha) {
+        return fetch(url + "?token=" + encodeURIComponent(senha));
+      }).then(function (r) {
+        if (!r.ok) throw new Error("A planilha respondeu " + r.status);
+        return r.json();
+      }).then(function (r) {
+        if (!r.ok) throw erroSenha();
+        return r;
+      }).catch(function (e) {
+        if (e && e.senhaRecusada) {
+          esquecerSenha();
+          return tentar("Senha incorreta. Digite a senha do app de novo.");
+        }
+        throw e;
+      });
+    }
+    cache = tentar("").catch(function (e) { cache = null; throw e; });
+    return cache;
+  }
+
+  function numero(v) { return typeof v === "number" && isFinite(v) ? v : 0; }
+  function numeroOuNull(v) {
+    return typeof v === "number" && isFinite(v) && v > 0 ? v : null;
+  }
+  // Primeiro valor numérico positivo entre chaves possíveis do objeto
+  // (a API pode nomear o campo de mais de um jeito).
+  function primeiroNumero(obj, chaves) {
+    if (!obj) return null;
+    for (var i = 0; i < chaves.length; i++) {
+      var v = numeroOuNull(obj[chaves[i]]);
+      if (v !== null) return v;
+    }
+    return null;
+  }
+  // Bateria pode vir em % (0–100) ou fração (0–1, como o
+  // Porcentagem_bateria_final do Respostas_App). Normaliza pra %.
+  function percentual(v) {
+    if (typeof v !== "number" || !isFinite(v) || v <= 0) return null;
+    return v <= 1 ? Math.round(v * 100) : v;
+  }
+  function primeiroPercentual(obj, chaves) {
+    if (!obj) return null;
+    for (var i = 0; i < chaves.length; i++) {
+      var v = percentual(obj[chaves[i]]);
+      if (v !== null) return v;
+    }
+    return null;
+  }
+
+  window.DataLayer = {
+    carregar: function () {
+      return buscar().then(function (r) {
+        var m = r.metas || {};
+        var p = m.parametros || {};
+        var metas = {
+          metaDiaria: numero(m["Meta_Diaria_Bruta_R$"]),
+          metaMensal: numero(m["Meta_Mensal_R$"]),
+          metaKm: numero(m["Meta_diaria_km"]),
+          metaHora: numero(m["Meta_hora"]),
+          kmDia: numero(m["Meta_km_dia"]),
+          custoEnergiaKm: numero(p["Custo por km Combutivel"]),
+          custoFixoDia: (function () {
+            var fontes = [p, m, r.custoCarroEletrico || {}];
+            for (var i = 0; i < fontes.length; i++) {
+              for (var chave in fontes[i]) {
+                if (/custo.*fixo.*(dia|diario)|fixo.*diario/i.test(chave) &&
+                    numero(fontes[i][chave]) > 0) return numero(fontes[i][chave]);
+              }
+            }
+            return null;
+          })(),
+          capacidadeBateria: numero(p["Capacidade_bateria"]) || 44.9
+        };
+
+        // DIÁRIO UBER JAN: linhas após o cabeçalho (índice 5).
+        // Colunas: 1 Data, 2 Bruto Uber+99, 4 KM Rodados, 11 Lucro Limpo.
+        var linhas = ((r.diarioJan || {}).resumo || []).slice(6).filter(function (l) {
+          return l && typeof l[1] === "string" && /^\d{4}-\d{2}-\d{2}/.test(l[1]);
+        });
+        var brutoMes = 0, kmMes = 0, diasTrabalhados = 0;
+        linhas.forEach(function (l) {
+          brutoMes += numero(l[2]);
+          kmMes += numero(l[4]);
+          if (numero(l[2]) > 0 || numero(l[4]) > 0) diasTrabalhados++;
+        });
+
+        // Base do dia vinda da planilha, em ordem de recência:
+        // 1) ultimoFechamento: última linha do Respostas_App (odômetro,
+        //    bateria e preço do último dia fechado de verdade);
+        // 2) abertura: estado de abertura de 2027 no DIÁRIO UBER JAN
+        //    (odômetro inicial D2, preço O2, bateria P2) — vale enquanto
+        //    nenhum dia de 2027 foi fechado;
+        // 3) última linha do diário com odômetro final (coluna 3).
+        var doDiario = null;
+        linhas.forEach(function (l) {
+          if (numero(l[3]) > 0) {
+            doDiario = {
+              data: l[1],
+              odoFinal: numero(l[3]),
+              bateriaFinal: null,
+              precoEnergia: numero(l[5]) > 0 ? numero(l[5]) : null,
+              fonte: "diario"
+            };
+          }
+        });
+
+        var aberturaBruta = r.abertura || null;
+        var abertura = aberturaBruta ? {
+          // Abertura é o fechamento de 31/12/2026 lançado em janeiro;
+          // a data serve só pra comparar recência com a base local.
+          data: "2026-12-31",
+          odoFinal: primeiroNumero(aberturaBruta,
+            ["odometroInicial", "odoInicial", "odometro", "odoFinal"]),
+          bateriaFinal: primeiroPercentual(aberturaBruta,
+            ["bateriaPct", "bateriaFinalPct", "bateriaFinal", "bateria"]),
+          precoEnergia: primeiroNumero(aberturaBruta,
+            ["precoEnergia", "precoCombustivel", "Preco_Combustivel"]),
+          fonte: "abertura"
+        } : null;
+        if (abertura && !abertura.odoFinal &&
+            abertura.bateriaFinal === null && !abertura.precoEnergia) {
+          abertura = null; // abertura ainda não lançada (células vazias)
+        }
+
+        var ultimoBruto = r.ultimoFechamento || null;
+        var ultimoFechamento = ultimoBruto ? {
+          data: typeof (ultimoBruto.data || ultimoBruto.Data) === "string"
+            ? (ultimoBruto.data || ultimoBruto.Data).slice(0, 10) : null,
+          odoFinal: primeiroNumero(ultimoBruto,
+            ["odometroFinal", "odoFinal", "Odômetro_Final", "odometro"]),
+          bateriaFinal: primeiroPercentual(ultimoBruto,
+            ["bateriaFinalPct", "Porcentagem_bateria_final",
+             "bateriaFinal", "bateriaPct"]),
+          precoEnergia: primeiroNumero(ultimoBruto,
+            ["precoEnergia", "Preco_Combustivel", "precoCombustivel"]),
+          fonte: "ultimoFechamento"
+        } : null;
+        if (ultimoFechamento && !ultimoFechamento.odoFinal &&
+            ultimoFechamento.bateriaFinal === null &&
+            !ultimoFechamento.precoEnergia) {
+          ultimoFechamento = null;
+        }
+
+        // Junta campo a campo: o mais recente manda, o anterior completa
+        // o que faltar (ex.: abertura tem bateria, diário tem preço).
+        var ultimoFechamentoPlanilha = null;
+        [abertura, doDiario, ultimoFechamento].forEach(function (parte) {
+          if (!parte) return;
+          if (!ultimoFechamentoPlanilha) {
+            ultimoFechamentoPlanilha = {
+              data: parte.data, odoFinal: parte.odoFinal,
+              bateriaFinal: parte.bateriaFinal,
+              precoEnergia: parte.precoEnergia, fonte: parte.fonte
+            };
+            return;
+          }
+          if (parte.odoFinal) ultimoFechamentoPlanilha.odoFinal = parte.odoFinal;
+          if (parte.bateriaFinal !== null) {
+            ultimoFechamentoPlanilha.bateriaFinal = parte.bateriaFinal;
+          }
+          if (parte.precoEnergia) {
+            ultimoFechamentoPlanilha.precoEnergia = parte.precoEnergia;
+          }
+          if (parte.data) ultimoFechamentoPlanilha.data = parte.data;
+          ultimoFechamentoPlanilha.fonte = parte.fonte;
+        });
+
+        var hojeISO = new Date().toLocaleDateString("en-CA");
+        var linhaHoje = null;
+        linhas.forEach(function (l) { if (l[1] === hojeISO) linhaHoje = l; });
+
+        return {
+          metas: metas,
+          janeiro: {
+            bruto: brutoMes,
+            km: kmMes,
+            diasTrabalhados: diasTrabalhados,
+            comecou: brutoMes > 0 || kmMes > 0
+          },
+          hoje: linhaHoje ? {
+            bruto: numero(linhaHoje[2]),
+            km: numero(linhaHoje[4]),
+            lucroLimpo: numero(linhaHoje[11])
+          } : null,
+          ultimoFechamentoPlanilha: ultimoFechamentoPlanilha,
+          abertura: abertura,
+          ultimoFechamento: ultimoFechamento,
+          eventos: (r.eventos || []).filter(function (e) { return e && e.Data >= hojeISO; })
+            .sort(function (a, b) { return a.Data < b.Data ? -1 : 1; })
+        };
+      });
+    },
+
+    // Grava o fechamento do dia no Respostas_App da planilha 2027 via
+    // Apps Script. text/plain evita o preflight CORS (o corpo continua
+    // sendo JSON). Resolve com {ok:true, linha} ou rejeita com erro
+    // claro — quem chama mantém o registro e oferece tentar de novo.
+    fecharDia: function (dados) {
+      var url = window.APP_CONFIG.ENDPOINT;
+      if (!url) return Promise.reject(new Error("Endpoint não configurado"));
+      // Números sempre como número no JSON (bateria gravou "74%" texto
+      // no teste): coage e tira "%"/vírgula de qualquer campo numérico.
+      function numPost(v) {
+        if (v === null || v === undefined || v === "") return null;
+        var n = typeof v === "number" ? v
+          : parseFloat(String(v).replace("%", "").replace(",", "."));
+        return isFinite(n) ? n : null;
+      }
+      var corpo = {
+        token: senhaSessao || senhaSalva() || "",
+        acao: "fecharDia",
+        data: dados.data,
+        ganhosUber: numPost(dados.ganhosUber),
+        odometroFinal: numPost(dados.odometroFinal),
+        precoEnergia: numPost(dados.precoEnergia),
+        ganhos99: numPost(dados.ganhos99),
+        horasTrabalhada: numPost(dados.horasTrabalhada),
+        idTurno: dados.idTurno,
+        horaInicioT1: dados.horaInicioT1,
+        horaFimT1: dados.horaFimT1,
+        horaInicioT2: dados.horaInicioT2,
+        horaFimT2: dados.horaFimT2,
+        qtdCorridas: numPost(dados.qtdCorridas),
+        bateriaFinalPct: numPost(dados.bateriaFinalPct),
+        abasteceuHoje: dados.abasteceuHoje,
+        qtdRecargas: numPost(dados.qtdRecargas),
+        precoKwh1: numPost(dados.precoKwh1),
+        qtdKwh1: numPost(dados.qtdKwh1),
+        precoKwh2: numPost(dados.precoKwh2),
+        qtdKwh2: numPost(dados.qtdKwh2),
+        bonusMissao: numPost(dados.bonusMissao),
+        climaTarde: dados.climaTarde,
+        climaNoite: dados.climaNoite
+      };
+      if (!(corpo.horasTrabalhada > 0)) {
+        return Promise.reject(new Error("tempo online inválido (zero) — confira o campo"));
+      }
+      if (corpo.bateriaFinalPct === null || corpo.bateriaFinalPct < 0 ||
+          corpo.bateriaFinalPct > 100) {
+        return Promise.reject(new Error("bateria final inválida — informe entre 0 e 100"));
+      }
+      function enviar(mensagem) {
+        return obterSenha(mensagem).then(function (senha) {
+          corpo.token = senha;
+          return fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(corpo)
+      }).then(function (r) {
+        if (!r.ok) throw new Error("A planilha respondeu " + r.status);
+        return r.json();
+      }).then(function (r) {
+        if (!r || !r.ok) {
+          var msg = r && (r.erro || r.mensagem);
+          if (!msg || /senha|token|acesso|autoriz/i.test(msg)) throw erroSenha();
+          throw new Error(msg);
+        }
+        cache = null; // próxima leitura já enxerga o dia gravado
+        return r;
+          });
+        }).catch(function (e) {
+          if (e && e.senhaRecusada) {
+            esquecerSenha();
+            return enviar("Senha incorreta. Digite a senha do app de novo para gravar.");
+          }
+          throw e;
+        });
+      }
+      return enviar("");
+    },
+
+    sair: function () {
+      esquecerSenha();
+      return pedirSenha("Digite a nova senha do app.");
+    },
+    invalidarCache: function () { cache = null; }
+  };
+
+  // Cálculo do dia (mesma lógica do registro AppSheet): odômetro inicial e
+  // bateria inicial vêm do último fechamento (base), nunca são digitados.
+  // Desempenho do carro e custos são calculados, não digitados.
+  function intervaloMs(inicioISO, fimISO, agoraMs) {
+    if (!inicioISO) return 0;
+    var ini = new Date(inicioISO).getTime();
+    var fim = fimISO ? new Date(fimISO).getTime() : agoraMs;
+    if (!isFinite(ini) || !isFinite(fim)) return 0;
+    if (fim < ini) fim += 24 * 3600000; // turno que vira a meia-noite
+    return Math.max(0, fim - ini);
+  }
+
+  // Tempo online digitado no formato h:min (como no app da Uber).
+  // parse devolve horas decimais ou null se o formato estiver errado
+  // (minutos 0–59, total maior que zero e no máximo 24:00).
+  window.TempoOnline = {
+    // Aceita "10", "10:00", "10h", "10h30", "10,5", "10.5" (ele digitou
+    // só "10" no teste e gravou 00:00:00 — nunca mais zero silencioso).
+    parse: function (texto) {
+      if (typeof texto === "number") texto = String(texto);
+      if (typeof texto !== "string") return null;
+      var t = texto.trim().toLowerCase().replace(/\s+/g, "");
+      var horas = null, m;
+      if ((m = /^(\d{1,2}):([0-5]\d)(?::[0-5]\d)?$/.exec(t))) {
+        horas = parseInt(m[1], 10) + parseInt(m[2], 10) / 60;
+      } else if ((m = /^(\d{1,2})h(?:([0-5]?\d)(?:min)?)?$/.exec(t))) {
+        horas = parseInt(m[1], 10) + (m[2] ? parseInt(m[2], 10) / 60 : 0);
+      } else if ((m = /^(\d{1,2})(?:[.,](\d+))?$/.exec(t))) {
+        horas = parseFloat(m[1] + "." + (m[2] || "0"));
+      }
+      return horas !== null && horas > 0 && horas <= 24 ? horas : null;
+    },
+    formatar: function (ms) {
+      var minutos = Math.max(0, Math.round(ms / 60000));
+      return Math.floor(minutos / 60) + ":" +
+        String(minutos % 60).padStart(2, "0");
+    }
+  };
+
+  window.CalculoDia = {
+    duracaoTurnosMs: function (reg, agoraMs) {
+      reg = reg || {};
+      agoraMs = agoraMs || Date.now();
+      return intervaloMs(reg.turno1Inicio, reg.turno1Fim, agoraMs) +
+        intervaloMs(reg.turno2Inicio, reg.turno2Fim, agoraMs);
+    },
+    calcular: function (reg, base, capacidadeKwh, agoraMs) {
+      reg = reg || {};
+      agoraMs = agoraMs || Date.now();
+      var cap = capacidadeKwh > 0 ? capacidadeKwh : 44.9;
+
+      var msTrabalhado =
+        intervaloMs(reg.turno1Inicio, reg.turno1Fim, agoraMs) +
+        intervaloMs(reg.turno2Inicio, reg.turno2Fim, agoraMs);
+      var horasTurnos = msTrabalhado / 3600000;
+      // Tempo online (app da Uber) é outro número: vem pré-preenchido
+      // com a duração dos turnos, mas ele pode corrigir. É ele que vai
+      // como horasTrabalhada e que é a base do R$/hora; a duração dos
+      // turnos continua existindo separada (msTrabalhado/horasTurnos).
+      var horasOnline = window.TempoOnline.parse(reg.tempoOnlineTexto);
+      if (horasOnline === null &&
+          typeof reg.tempoOnlineHoras === "number" &&
+          reg.tempoOnlineHoras > 0 && reg.tempoOnlineHoras <= 24) {
+        horasOnline = reg.tempoOnlineHoras;
+      }
+      var horas = horasOnline !== null ? horasOnline : horasTurnos;
+
+      var brutoUber = numero(reg.ganhosUber);
+      var bruto99 = numero(reg.ganhos99);
+      // Bônus de missão soma no bruto do dia (padrão 0, nunca negativo).
+      var bonusMissao = Math.max(0, numero(reg.bonusMissao));
+      var brutoTotal = brutoUber + bruto99 + bonusMissao;
+      var climasValidos = ["Sol", "Nublado", "Chuva", "Temporal"];
+      var climaTarde = climasValidos.indexOf(reg.climaTarde) >= 0
+        ? reg.climaTarde : null;
+      var climaNoite = climasValidos.indexOf(reg.climaNoite) >= 0
+        ? reg.climaNoite : null;
+
+      var odoInicial = base && numero(base.odoFinal) > 0 ? numero(base.odoFinal) : null;
+      var batInicial = base && typeof base.bateriaFinal === "number" ? base.bateriaFinal : null;
+      var odoFinal = numero(reg.odoFinal) > 0 ? numero(reg.odoFinal) : null;
+      var batFinal = typeof reg.bateriaFinal === "number" ? reg.bateriaFinal : null;
+      var preco = numero(reg.precoEnergia) > 0 ? numero(reg.precoEnergia) : null;
+
+      var km = odoInicial !== null && odoFinal !== null && odoFinal >= odoInicial
+        ? odoFinal - odoInicial : null;
+
+      // Energia consumida pela variação da bateria. Se carregou no meio do
+      // dia (ele marcou "Carregou hoje? Sim" ou a bateria final ficou
+      // maior que a inicial), a variação subestima o consumo — nesse
+      // caso não inventamos desempenho: fica null e a tela explica.
+      var carregouHoje = reg.carregouHoje === true;
+      var qtdRecargas = carregouHoje
+        ? (numero(reg.qtdRecargas) === 2 ? 2 : 1) : 0;
+      var recargas = [];
+      if (qtdRecargas >= 1) {
+        recargas.push({ precoKwh: numero(reg.precoKwh1) || null,
+          qtdKwh: numero(reg.qtdKwh1) || null });
+      }
+      if (qtdRecargas >= 2) {
+        recargas.push({ precoKwh: numero(reg.precoKwh2) || null,
+          qtdKwh: numero(reg.qtdKwh2) || null });
+      }
+      var qtdKwhTotal = recargas.reduce(function (soma, r) {
+        return soma + (r.qtdKwh || 0);
+      }, 0);
+      var qtdKwh = qtdKwhTotal > 0 ? qtdKwhTotal : null;
+      var kwh = null;
+      if (!carregouHoje && batInicial !== null && batFinal !== null &&
+          batFinal <= batInicial) {
+        kwh = ((batInicial - batFinal) / 100) * cap;
+      }
+
+      // Com recarga no dia: kWh gastos rodando = variação da bateria +
+      // kWh recarregados (dá pra medir, não é invenção).
+      var kwhGastos = null;
+      if (batInicial !== null && batFinal !== null) {
+        kwhGastos = ((batInicial - batFinal) / 100) * cap + (qtdKwh || 0);
+        if (kwhGastos <= 0) kwhGastos = null;
+      }
+      if (kwh === null && carregouHoje) kwh = kwhGastos;
+      var desempenho = km !== null && kwh !== null && kwh > 0 ? km / kwh : null;
+      var custoAbastecido = recargas.reduce(function (soma, r) {
+        return soma + (r.precoKwh && r.qtdKwh ? r.precoKwh * r.qtdKwh : 0);
+      }, 0);
+      var custoTotalEnergia = kwh !== null && preco !== null ? kwh * preco : null;
+      var custoPorKm = custoTotalEnergia !== null && km !== null && km > 0
+        ? custoTotalEnergia / km : null;
+
+      var resultado = {
+        horas: horas,
+        horasOnline: horasOnline,
+        msOnline: horasOnline !== null ? horasOnline * 3600000 : null,
+        horasTurnos: horasTurnos,
+        msTrabalhado: msTrabalhado,
+        brutoUber: brutoUber,
+        bruto99: bruto99,
+        bonusMissao: bonusMissao,
+        brutoTotal: brutoTotal,
+        climaTarde: climaTarde,
+        climaNoite: climaNoite,
+        corridas: numero(reg.corridas),
+        odoInicial: odoInicial,
+        batInicial: batInicial,
+        odoFinal: odoFinal,
+        batFinal: batFinal,
+        km: km,
+        kwh: kwh,
+        desempenhoKmKwh: desempenho,
+        custoTotalEnergia: custoTotalEnergia,
+        custoPorKm: custoPorKm,
+        rHora: horasOnline !== null && horasOnline > 0 && brutoTotal > 0
+          ? brutoTotal / horasOnline : null,
+        rKm: km !== null && km > 0 && brutoTotal > 0 ? brutoTotal / km : null,
+        precoEnergia: preco,
+        carregouHoje: carregouHoje,
+        qtdRecargas: qtdRecargas,
+        recargas: recargas,
+        qtdKwh: qtdKwh,
+        batGastaPct: batInicial !== null && batFinal !== null
+          ? batInicial - batFinal + (qtdKwh ? (qtdKwh / cap) * 100 : 0) : null,
+        kwhGastos: kwhGastos,
+        custoAbastecido: carregouHoje ? custoAbastecido : null,
+        custoRodado: null, // preenchido abaixo (precisa do custo total)
+        lucroParcial: null,
+        rCorrida: numero(reg.corridas) > 0 && brutoTotal > 0
+          ? brutoTotal / numero(reg.corridas) : null,
+        carregouNoDia: carregouHoje ||
+          (batInicial !== null && batFinal !== null && batFinal > batInicial)
+      };
+      resultado.custoRodado = resultado.custoTotalEnergia;
+      resultado.lucroParcial = resultado.custoTotalEnergia !== null
+        ? brutoTotal - resultado.custoTotalEnergia : null;
+      return resultado;
+    }
+  };
+
+  // Etapas do registro do dia, igual ao AppSheet: cada campo só aparece
+  // quando a ação dele foi executada. Em especial, os campos do
+  // Fechamento do dia NÃO ficam abertos durante o turno — eles só
+  // aparecem depois de encerrar o turno vigente E clicar "Fechar o dia"
+  // (reg.fechamentoAberto). Encerrado o Turno 1, as opções são iniciar
+  // o Turno 2 OU fechar o dia; iniciando o Turno 2, o fechamento some
+  // de novo até encerrar o Turno 2 e clicar "Fechar o dia".
+  function etapaDoDia(reg) {
+    if (!reg || !reg.turno1Inicio) return "sem-registro";
+    var podeFechar = (!!reg.turno1Fim && !reg.turno2Inicio) ||
+      (!!reg.turno2Inicio && !!reg.turno2Fim);
+    if (reg.fechamentoAberto && podeFechar) return "fechamento";
+    if (reg.turno2Inicio && !reg.turno2Fim) return "turno2-aberto";
+    if (podeFechar) return "opcoes";
+    return "turno1-aberto";
+  }
+
+  window.EtapasDia = {
+    etapa: etapaDoDia,
+    visibilidade: function (reg) {
+      var etapa = etapaDoDia(reg);
+      reg = reg || {};
+      var fechamento = etapa === "fechamento";
+      return {
+        etapa: etapa,
+        // Turno 2: opção (desabilitada com o Turno 1 aberto) some quando
+        // ele já iniciou ou quando ele escolheu fechar o dia — é OU.
+        turno2Opcao: !reg.turno2Inicio && !fechamento,
+        turno2InicioHabilitado: etapa === "opcoes" && !reg.turno2Inicio,
+        turno2Campos: !!reg.turno2Inicio,
+        botaoT1Fim: !reg.turno1Fim,
+        botaoT2Fim: !!reg.turno2Inicio && !reg.turno2Fim,
+        // Fechamento: botão-opção só com o turno vigente encerrado;
+        // campos/calculado/confirmação só depois de clicar nele.
+        fechamentoOpcao: etapa === "opcoes",
+        fechamentoCampos: fechamento,
+        calculado: fechamento,
+        confirmarFechamento: fechamento,
+        voltarDoFechamento: fechamento
+      };
+    }
+  };
+})();

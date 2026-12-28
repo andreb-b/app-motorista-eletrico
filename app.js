@@ -1,0 +1,981 @@
+// Telas do app. Dados da planilha via DataLayer; o registro do dia fica
+// no aparelho (localStorage) durante o turno e, ao confirmar o
+// fechamento, é gravado no Respostas_App da planilha 2027. Se a
+// gravação falhar, o registro continua aqui pra tentar de novo.
+// Tela Hoje espelha o AppSheet: "Iniciar trabalho" abre o registro do dia;
+// odômetro inicial NÃO é digitado (vem do último fechamento), só o final.
+(function () {
+  "use strict";
+
+  function reais(v) {
+    return "R$ " + v.toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  }
+  function num(v, casas) { return v.toFixed(casas).replace(".", ","); }
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+  function hojeISO() { return new Date().toLocaleDateString("en-CA"); }
+  function horaAgora() {
+    var d = new Date();
+    return String(d.getHours()).padStart(2, "0") + ":" +
+      String(d.getMinutes()).padStart(2, "0") + ":" +
+      String(d.getSeconds()).padStart(2, "0");
+  }
+  // Aceita HH:MM:SS (novo, com segundos) e HH:MM (registro antigo salvo).
+  function isoDeHora(hora, dataISO) {
+    if (!hora) return null;
+    var partes = hora.split(":");
+    if (partes.length === 2) hora = hora + ":00";
+    return new Date(dataISO + "T" + hora).toISOString();
+  }
+  function horaDeISO(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    return String(d.getHours()).padStart(2, "0") + ":" +
+      String(d.getMinutes()).padStart(2, "0") + ":" +
+      String(d.getSeconds()).padStart(2, "0");
+  }
+  function duracaoTexto(ms) {
+    var s = Math.max(0, Math.floor(ms / 1000));
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), seg = s % 60;
+    return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(seg).padStart(2, "0");
+  }
+  function campoNumero(id) {
+    var v = parseFloat(String($(id).value).replace(",", "."));
+    return isFinite(v) ? v : null;
+  }
+  // Clima da tarde/noite: botões Sol/Nublado/Chuva/Temporal, um por
+  // período (clicar de novo no mesmo desmarca). Sem escolha = null.
+  function climaSelecionado(idGrupo) {
+    var botao = document.querySelector("#" + idGrupo + " button.selecionado");
+    return botao ? botao.dataset.clima : null;
+  }
+  function marcarClima(idGrupo, clima) {
+    document.querySelectorAll("#" + idGrupo + " button").forEach(function (botao) {
+      var selecionado = botao.dataset.clima === clima;
+      botao.classList.toggle("selecionado", selecionado);
+      botao.setAttribute("aria-pressed", selecionado ? "true" : "false");
+    });
+  }
+  function travarClima(travado) {
+    document.querySelectorAll(".botoes-clima button").forEach(function (botao) {
+      botao.disabled = travado;
+    });
+  }
+
+  document.querySelectorAll(".abas button").forEach(function (botao) {
+    botao.addEventListener("click", function () {
+      document.querySelectorAll(".abas button").forEach(function (b) { b.classList.remove("ativa"); });
+      document.querySelectorAll(".tela").forEach(function (t) { t.classList.remove("ativa"); });
+      botao.classList.add("ativa");
+      $("tela-" + botao.dataset.tela).classList.add("ativa");
+    });
+  });
+
+  var botaoSairSenha = $("botao-sair-senha");
+  if (botaoSairSenha) botaoSairSenha.addEventListener("click", function () {
+    window.DataLayer.sair().then(function () { location.reload(); });
+  });
+
+  // ---------- Estado local do registro do dia ----------
+  var CHAVE_DIA = "registroDiaAtual";
+  var CHAVE_HISTORICO = "diasFechados";
+  var CHAVE_BASE = "ultimoFechamentoLocal";
+  var timer = null;
+  var dadosPlanilha = null; // metas, eventos, último fechamento da planilha
+
+  function lerJSON(chave, padrao) {
+    try {
+      var v = JSON.parse(localStorage.getItem(chave));
+      return v == null ? padrao : v;
+    } catch (e) { return padrao; }
+  }
+  function lerDia() { return lerJSON(CHAVE_DIA, null); }
+  function salvarDia(reg) {
+    if (reg) localStorage.setItem(CHAVE_DIA, JSON.stringify(reg));
+    else localStorage.removeItem(CHAVE_DIA);
+  }
+  function lerHistorico() { return lerJSON(CHAVE_HISTORICO, []); }
+  function lerBaseLocal() { return lerJSON(CHAVE_BASE, null); }
+
+  // Migração da versão anterior (turno aberto com odômetro inicial digitado):
+  // vira registro do dia com Turno 1 aberto; o odômetro/bateria iniciais
+  // daquele turno viram a base, para o cálculo do dia não se perder.
+  (function migrarVersaoAntiga() {
+    var antigo = lerJSON("turnoAberto", null);
+    if (antigo && !lerDia()) {
+      salvarDia({
+        data: hojeISO(),
+        turno1Inicio: antigo.inicio, turno1Fim: null,
+        turno2Inicio: null, turno2Fim: null,
+        fechamentoAberto: false,
+        odoFinal: null, bateriaFinal: null,
+        ganhosUber: null, ganhos99: null, bonusMissao: 0,
+        climaTarde: null, climaNoite: null,
+        corridas: null, precoEnergia: null,
+        tempoOnlineTexto: null, tempoOnlineHoras: null, tempoOnlineManual: false,
+        carregouHoje: false, qtdRecargas: 1,
+        precoKwh1: null, qtdKwh1: null, precoKwh2: null, qtdKwh2: null
+      });
+      if (!lerBaseLocal() && antigo.odoInicial) {
+        localStorage.setItem(CHAVE_BASE, JSON.stringify({
+          data: null, odoFinal: antigo.odoInicial,
+          bateriaFinal: typeof antigo.bateriaInicial === "number" ? antigo.bateriaInicial : null,
+          precoEnergia: null
+        }));
+      }
+    }
+    localStorage.removeItem("turnoAberto");
+    var histAntigo = lerJSON("turnosFechados", null);
+    if (histAntigo && histAntigo.length && !lerBaseLocal()) {
+      var ultimo = histAntigo[histAntigo.length - 1];
+      if (ultimo && ultimo.odoFinal) {
+        localStorage.setItem(CHAVE_BASE, JSON.stringify({
+          data: (ultimo.fim || "").slice(0, 10) || null,
+          odoFinal: ultimo.odoFinal,
+          bateriaFinal: typeof ultimo.bateriaFinal === "number" ? ultimo.bateriaFinal : null,
+          precoEnergia: null
+        }));
+      }
+    }
+  })();
+
+  // Base do dia = último fechamento. Vale o mais recente entre o
+  // aparelho e a planilha (ultimoFechamento/abertura do doGet); o outro
+  // completa campo que faltar (odômetro, bateria, preço replicado).
+  // Fechamento local antigo (teste de dezembro) não vence a abertura
+  // de 2027 nem um fechamento já gravado na planilha.
+  function baseDoDia() {
+    var local = lerBaseLocal() || {};
+    var planilha = (dadosPlanilha && dadosPlanilha.ultimoFechamentoPlanilha) || {};
+    var planilhaMaisRecente = !!planilha.odoFinal &&
+      (!local.odoFinal || !local.data ||
+        (planilha.data && planilha.data >= local.data));
+    var principal = planilhaMaisRecente ? planilha : local;
+    var reserva = planilhaMaisRecente ? local : planilha;
+    return {
+      data: principal.data || reserva.data || null,
+      fonte: principal.fonte || null,
+      odoFinal: principal.odoFinal || reserva.odoFinal || null,
+      bateriaFinal: typeof principal.bateriaFinal === "number"
+        ? principal.bateriaFinal
+        : (typeof reserva.bateriaFinal === "number" ? reserva.bateriaFinal : null),
+      precoEnergia: principal.precoEnergia || reserva.precoEnergia || null
+    };
+  }
+
+  function registroDaTela() {
+    var reg = lerDia();
+    if (!reg) return null;
+    reg.turno1Inicio = isoDeHora($("t1-inicio").value, reg.data);
+    reg.turno1Fim = isoDeHora($("t1-fim").value, reg.data);
+    reg.turno2Inicio = isoDeHora($("t2-inicio").value, reg.data);
+    reg.turno2Fim = isoDeHora($("t2-fim").value, reg.data);
+    reg.odoFinal = campoNumero("dia-odo-final");
+    reg.bateriaFinal = campoNumero("dia-bateria-final");
+    reg.ganhosUber = campoNumero("dia-ganhos-uber");
+    reg.ganhos99 = campoNumero("dia-ganhos-99");
+    var bonusMissao = campoNumero("dia-bonus-missao");
+    reg.bonusMissao = bonusMissao === null ? 0 : bonusMissao;
+    reg.climaTarde = climaSelecionado("clima-tarde");
+    reg.climaNoite = climaSelecionado("clima-noite");
+    reg.corridas = campoNumero("dia-corridas");
+    var precoEnergiaAnterior = reg.precoEnergia;
+    reg.tempoOnlineTexto = $("dia-tempo-online").value.trim();
+    reg.tempoOnlineHoras = window.TempoOnline.parse(reg.tempoOnlineTexto);
+    reg.carregouHoje = $("dia-carregou-hoje").value === "sim";
+    reg.qtdRecargas = $("dia-qtd-recargas").value === "2" ? 2 : 1;
+    reg.precoKwh1 = campoNumero("dia-preco-kwh-1");
+    reg.qtdKwh1 = campoNumero("dia-qtd-kwh-1");
+    reg.precoKwh2 = campoNumero("dia-preco-kwh-2");
+    reg.qtdKwh2 = campoNumero("dia-qtd-kwh-2");
+    delete reg.qtdKwh; // campo antigo de recarga única
+    // Sem campo geral de preço (igual ao AppSheet): carregou hoje =
+    // preço da 1ª recarga; não carregou = nenhum campo de preço na
+    // tela e o cálculo/POST usam escondido o último preço
+    // registrado (base da planilha/abertura), replicado no diário.
+    if (reg.carregouHoje && reg.precoKwh1) {
+      reg.precoEnergia = reg.precoKwh1;
+    } else if (!reg.carregouHoje) {
+      reg.precoEnergia = baseDoDia().precoEnergia ||
+        precoEnergiaAnterior || null;
+    } else {
+      reg.precoEnergia = precoEnergiaAnterior ||
+        baseDoDia().precoEnergia || null;
+    }
+    return reg;
+  }
+
+  // Tempo online vem pré-preenchido com a duração dos turnos. Se ele
+  // corrigir na mão (tempoOnlineManual), o valor dele fica e não é
+  // sobrescrito quando os horários dos turnos mudam.
+  function sincronizarTempoOnline(reg) {
+    if (!reg || reg.tempoOnlineManual) return;
+    if (document.activeElement === $("dia-tempo-online")) return;
+    var texto = window.TempoOnline.formatar(
+      window.CalculoDia.duracaoTurnosMs(reg));
+    $("dia-tempo-online").value = texto;
+    reg.tempoOnlineTexto = texto;
+    reg.tempoOnlineHoras = window.TempoOnline.parse(texto);
+  }
+
+  // Igual ao AppSheet: "Carregou hoje? Sim" abre quantas recargas
+  // (1 ou 2); cada recarga tem preço do kWh e quantidade de kWh.
+  // A 2ª só aparece com 2 recargas. Não há campo geral de preço:
+  // preço só nos campos de cada recarga; com "Não" nenhum campo de
+  // preço fica visível.
+  function atualizarCamposRecargas(fechamentoAberto) {
+    var sim = $("dia-carregou-hoje").value === "sim";
+    var duas = $("dia-qtd-recargas").value === "2";
+    var aberto = typeof fechamentoAberto === "boolean"
+      ? fechamentoAberto : !$("bloco-fechamento").hidden;
+    $("bloco-recargas").hidden = !sim;
+    $("bloco-recargas").style.display = sim ? "" : "none";
+    $("bloco-recarga-2").hidden = !(sim && duas);
+    $("bloco-recarga-2").style.display = sim && duas ? "" : "none";
+    $("dia-qtd-recargas").disabled = !sim || !aberto;
+    $("dia-preco-kwh-1").disabled = !sim || !aberto;
+    $("dia-qtd-kwh-1").disabled = !sim || !aberto;
+    $("dia-preco-kwh-2").disabled = !sim || !duas || !aberto;
+    $("dia-qtd-kwh-2").disabled = !sim || !duas || !aberto;
+  }
+
+  function preencherTela(reg) {
+    $("t1-inicio").value = horaDeISO(reg.turno1Inicio);
+    $("t1-fim").value = horaDeISO(reg.turno1Fim);
+    $("t2-inicio").value = horaDeISO(reg.turno2Inicio);
+    $("t2-fim").value = horaDeISO(reg.turno2Fim);
+    $("dia-odo-final").value = reg.odoFinal == null ? "" : reg.odoFinal;
+    $("dia-bateria-final").value = reg.bateriaFinal == null ? "" : reg.bateriaFinal;
+    $("dia-ganhos-uber").value = reg.ganhosUber == null ? "" : reg.ganhosUber;
+    $("dia-ganhos-99").value = reg.ganhos99 == null ? "" : reg.ganhos99;
+    $("dia-bonus-missao").value = reg.bonusMissao == null ? 0 : reg.bonusMissao;
+    marcarClima("clima-tarde", reg.climaTarde || null);
+    marcarClima("clima-noite", reg.climaNoite || null);
+    $("dia-corridas").value = reg.corridas == null ? "" : reg.corridas;
+    $("dia-tempo-online").value = reg.tempoOnlineTexto || "";
+    sincronizarTempoOnline(reg);
+    $("dia-carregou-hoje").value = reg.carregouHoje ? "sim" : "nao";
+    $("dia-qtd-recargas").value = reg.qtdRecargas === 2 ? "2" : "1";
+    $("dia-preco-kwh-1").value = reg.precoKwh1 == null ? "" : reg.precoKwh1;
+    // Registro salvo na versão de recarga única: qtdKwh vira a 1ª.
+    var qtd1 = reg.qtdKwh1 == null ? reg.qtdKwh : reg.qtdKwh1;
+    $("dia-qtd-kwh-1").value = qtd1 == null ? "" : qtd1;
+    $("dia-preco-kwh-2").value = reg.precoKwh2 == null ? "" : reg.precoKwh2;
+    $("dia-qtd-kwh-2").value = reg.qtdKwh2 == null ? "" : reg.qtdKwh2;
+    atualizarCamposRecargas();
+  }
+
+  function textoCalculado(c) {
+    var linhas = [];
+    linhas.push("<p><strong>Bruto total: " + reais(c.brutoTotal) + "</strong> (Uber " +
+      reais(c.brutoUber) + " + 99 " + reais(c.bruto99) +
+      (c.bonusMissao > 0 ? " + bônus de missão " + reais(c.bonusMissao) : "") +
+      ") · " + c.corridas + " corridas</p>");
+    if (c.climaTarde || c.climaNoite) {
+      linhas.push("<p>Clima: tarde " + esc(c.climaTarde || "—") +
+        " · noite " + esc(c.climaNoite || "—") + "</p>");
+    }
+    // Tempo online (base do R$/hora) e duração dos turnos são números
+    // diferentes e aparecem separados. Resumo antigo, sem tempo
+    // online gravado, cai na duração dos turnos.
+    var msOnline = typeof c.msOnline === "number" ? c.msOnline : c.msTrabalhado;
+    linhas.push("<p>Tempo online (app da Uber): " + duracaoTexto(msOnline) +
+      (c.rHora !== null ? " · " + reais(c.rHora) + "/hora" : "") + "</p>");
+    linhas.push("<p class=\"detalhe\">Duração dos turnos: " +
+      duracaoTexto(c.msTrabalhado) + "</p>");
+    if (c.carregouHoje) {
+      var detalheRecargas = (c.recargas || []).map(function (r, i) {
+        return (i + 1) + "ª: " + (r.qtdKwh ? num(r.qtdKwh, 1) + " kWh" : "? kWh") +
+          (r.precoKwh ? " a " + reais(r.precoKwh) + "/kWh" : "");
+      }).join(" · ");
+      linhas.push("<p>Carregou hoje: Sim · " +
+        (c.qtdRecargas === 2 ? "2 recargas" : "1 recarga") +
+        (c.qtdKwh ? " · " + num(c.qtdKwh, 1) + " kWh no total" : "") +
+        (detalheRecargas ? "<br><span class=\"detalhe\">" +
+          detalheRecargas + "</span>" : "") + "</p>");
+    }
+    if (c.km !== null) {
+      linhas.push("<p>Km do dia: " + num(c.km, 0) + " km (odômetro " + c.odoInicial +
+        " → " + c.odoFinal + ")" + (c.rKm !== null ? " · " + reais(c.rKm) + "/km bruto" : "") + "</p>");
+    } else if (c.odoInicial === null) {
+      linhas.push("<p class=\"detalhe\">Km do dia aparece depois do estado de abertura " +
+        "(odômetro do último fechamento). Sem ele não invento número.</p>");
+    } else {
+      linhas.push("<p class=\"detalhe\">Km do dia: informe o odômetro final " +
+        "(último fechamento: " + c.odoInicial + " km).</p>");
+    }
+    if (c.desempenhoKmKwh !== null) {
+      linhas.push("<p>Desempenho do carro: <strong>" + num(c.desempenhoKmKwh, 1) +
+        " km/kWh</strong> (" + num(c.kwh, 1) + " kWh consumidos, bateria " +
+        c.batInicial + "% → " + c.batFinal + "%)</p>");
+    } else if (c.carregouNoDia) {
+      linhas.push("<p class=\"detalhe\">Desempenho: carregou no meio do dia, então a " +
+        "variação da bateria não mede o consumo — não invento esse número.</p>");
+    } else if (c.batInicial === null) {
+      linhas.push("<p class=\"detalhe\">Desempenho do carro aparece a partir do próximo " +
+        "fechamento, quando houver bateria do fechamento anterior.</p>");
+    }
+    if (c.custoTotalEnergia !== null) {
+      linhas.push("<p class=\"despesa\">Custo total de energia: " + reais(c.custoTotalEnergia) +
+        (c.custoPorKm !== null ? " · Custo por km: " + reais(c.custoPorKm) + "/km" : "") + "</p>");
+    }
+    // Sem recarga não há campo de preço na tela; a nota discreta diz
+    // qual preço escondido (último registrado) entrou no cálculo.
+    if (!c.carregouHoje && c.precoEnergia) {
+      linhas.push("<p class=\"detalhe\">Preço usado no cálculo: " +
+        reais(c.precoEnergia) + "/kWh (último registrado)</p>");
+    }
+    return linhas.join("");
+  }
+
+  function atualizarCalculado() {
+    var reg = registroDaTela();
+    if (!reg) return;
+    sincronizarTempoOnline(reg);
+    salvarDia(reg);
+    atualizarEtapas(reg);
+    var cap = dadosPlanilha ? dadosPlanilha.metas.capacidadeBateria : 44.9;
+    var c = window.CalculoDia.calcular(reg, baseDoDia(), cap);
+    $("dia-calculado").innerHTML = textoCalculado(c);
+    atualizarProgressoMeta(c.brutoTotal);
+  }
+
+  function atualizarProgressoMeta(brutoLocal) {
+    if (!dadosPlanilha) return;
+    var meta = dadosPlanilha.metas.metaDiaria;
+    var brutoPlanilha = dadosPlanilha.hoje ? dadosPlanilha.hoje.bruto : 0;
+    var bruto = Math.max(brutoLocal || 0, brutoPlanilha);
+    var pct = meta > 0 ? Math.min(100, (bruto / meta) * 100) : 0;
+    $("hoje-meta").textContent = reais(meta);
+    $("hoje-barra").style.width = pct + "%";
+    if (bruto > 0) {
+      $("hoje-progresso").textContent = reais(bruto) + " de " + reais(meta) +
+        " (" + num(pct, 0) + "%)" +
+        (bruto < meta ? " · faltam " + reais(meta - bruto) : " · meta batida 🎉");
+    } else {
+      $("hoje-progresso").textContent = "Nada registrado ainda hoje. Meta diária de janeiro: " +
+        reais(meta) + ".";
+    }
+  }
+
+  function atualizarBaseNaTela() {
+    var base = baseDoDia();
+    if (base.bateriaFinal !== null) {
+      $("hoje-bateria").textContent = base.bateriaFinal + "%";
+      $("hoje-bateria-detalhe").textContent = "É a bateria inicial de hoje" +
+        (base.data ? " (fechamento de " + base.data.split("-").reverse().join("/") + ")" : "") + ".";
+    } else {
+      $("hoje-bateria").textContent = "—";
+      $("hoje-bateria-detalhe").textContent =
+        "Ainda sem fechamento registrado. Registre a bateria final no fechamento de hoje.";
+    }
+    if (base.odoFinal) {
+      $("hoje-odo").textContent = base.odoFinal.toLocaleString("pt-BR") + " km";
+      $("hoje-odo-detalhe").textContent = "Odômetro inicial de hoje — você só informa o final.";
+    } else {
+      $("hoje-odo").textContent = "—";
+      $("hoje-odo-detalhe").textContent =
+        "Aguardando o estado de abertura de 2027 (odômetro de 31/12).";
+    }
+  }
+
+  function mostrarResumoDia(dia) {
+    if (!dia) { $("resumo-ultimo-dia").hidden = true; return; }
+    $("resumo-ultimo-dia").hidden = false;
+    $("resumo-ultimo-texto").innerHTML =
+      "<p class=\"detalhe\">" + esc(dia.data.split("-").reverse().join("/")) + "</p>" +
+      (dia.linhaGravada
+        ? "<p>✅ Gravado na planilha 2027 (Respostas_App, linha " +
+          esc(dia.linhaGravada) + ").</p>"
+        : "") +
+      textoCalculado(dia.calculado);
+  }
+
+
+  // Performance do Dia pós-fechamento (igual AppSheet): tudo que dá pra
+  // calcular da base+registro+metas; sem base, "aguardando abertura".
+  function renderPerformance(dia) {
+    var el = $("performance-conteudo");
+    if (!dia || !dia.calculado) return;
+    var c = dia.calculado, reg = dia.registro || {};
+    var metas = dadosPlanilha ? dadosPlanilha.metas : {};
+    var jan = dadosPlanilha ? dadosPlanilha.janeiro : null;
+    var L = [];
+    function cartao(rotulo, valor, detalhe, classe) {
+      L.push('<div class="cartao"><span class="rotulo">' + rotulo +
+        '</span><strong' + (classe ? ' class="' + classe + '"' : "") + ">" +
+        valor + "</strong>" + (detalhe ? '<span class="detalhe">' + detalhe +
+        "</span>" : "") + "</div>");
+    }
+    var aguardando = '<span class="detalhe">aguardando abertura</span>';
+    L.push('<p class="detalhe">' + esc(dia.data.split("-").reverse().join("/")) +
+      (dia.linhaGravada ? " · ✅ gravado na planilha 2027 (Respostas_App, linha " +
+        esc(dia.linhaGravada) + ")" : "") + "</p>");
+    if (metas.metaDiaria > 0) {
+      var pctMeta = (c.brutoTotal / metas.metaDiaria) * 100;
+      L.push('<div class="cartao destaque"><span class="rotulo">Status da meta do dia</span>' +
+        '<strong class="numero-grande">' + (c.brutoTotal >= metas.metaDiaria
+          ? "Meta batida 🎉" : "Faltaram " + reais(metas.metaDiaria - c.brutoTotal)) +
+        '</strong><div class="barra-meta"><div style="width:' +
+        Math.min(100, pctMeta) + '%"></div></div><span class="detalhe">' +
+        reais(c.brutoTotal) + " de " + reais(metas.metaDiaria) + " (" +
+        num(pctMeta, 0) + "%)</span></div>");
+    }
+    L.push('<div class="grade">');
+    cartao("Bruto total", reais(c.brutoTotal),
+      "Uber " + reais(c.brutoUber) + " + 99 " + reais(c.bruto99) +
+      (c.bonusMissao > 0 ? " + bônus " + reais(c.bonusMissao) : ""));
+    cartao("R$ por hora (tempo online)",
+      c.rHora !== null ? reais(c.rHora) + "/h" : "—",
+      "tempo online " + duracaoTexto(c.msOnline || c.msTrabalhado) +
+      (metas.metaHora ? " · meta " + reais(metas.metaHora) + "/h" : ""));
+    cartao("Km do dia", c.km !== null ? num(c.km, 0) + " km" : aguardando,
+      c.km !== null ? "odômetro " + c.odoInicial + " → " + c.odoFinal : "");
+    cartao("R$ por km bruto", c.rKm !== null ? reais(c.rKm) + "/km" : aguardando,
+      metas.metaKm ? "meta média " + reais(metas.metaKm) + "/km" : "");
+    cartao("Corridas", c.corridas,
+      c.rCorrida !== null ? reais(c.rCorrida) + " por corrida" : "");
+    cartao("Custo energia rodado",
+      c.custoRodado != null ? reais(c.custoRodado) : aguardando,
+      c.custoPorKm !== null ? reais(c.custoPorKm) + "/km" : "", "despesa");
+    cartao("Custo abastecido (recargas)",
+      c.custoAbastecido != null ? reais(c.custoAbastecido)
+        : (c.carregouHoje ? "—" : "não carregou hoje"),
+      c.qtdKwh ? num(c.qtdKwh, 1) + " kWh em " + c.qtdRecargas + " recarga(s)" : "",
+      "despesa");
+    if (metas.custoFixoDia > 0 && c.custoRodado != null) {
+      cartao("Lucro limpo do dia",
+        reais(c.brutoTotal - c.custoRodado - metas.custoFixoDia),
+        "bruto − energia − custo fixo do dia " + reais(metas.custoFixoDia));
+    } else {
+      cartao("Lucro parcial (bruto − energia)",
+        c.lucroParcial != null ? reais(c.lucroParcial) : aguardando,
+        "parcial: custo fixo do dia ainda não vem da planilha");
+    }
+    cartao("Bateria inicial → final",
+      (c.batInicial !== null ? c.batInicial + "%" : "aguardando abertura") +
+        " → " + (c.batFinal !== null ? c.batFinal + "%" : "—"),
+      c.batGastaPct !== null ? "gastou " + num(c.batGastaPct, 0) + "% no dia" : "");
+    cartao("kWh gastos rodando",
+      c.kwhGastos != null ? num(c.kwhGastos, 1) + " kWh" : aguardando,
+      c.desempenhoKmKwh !== null
+        ? "desempenho " + num(c.desempenhoKmKwh, 1) + " km/kWh" : "");
+    cartao("Clima", "tarde " + (c.climaTarde || "—") + " · noite " + (c.climaNoite || "—"), "");
+    cartao("Resumo de horários",
+      horaDeISO(reg.turno1Inicio) + "–" + horaDeISO(reg.turno1Fim) +
+      (reg.turno2Inicio ? " · " + horaDeISO(reg.turno2Inicio) + "–" +
+        horaDeISO(reg.turno2Fim) : ""),
+      "turnos " + duracaoTexto(c.msTrabalhado) + " · online " +
+      duracaoTexto(c.msOnline || c.msTrabalhado));
+    L.push("</div>");
+    // Progresso semana (histórico local) e mês (planilha + hoje).
+    var hist = lerHistorico();
+    var semana = hist.slice(-7).reduce(function (s, d) {
+      return s + (d.calculado ? d.calculado.brutoTotal : 0); }, 0);
+    L.push('<div class="grade">');
+    cartao("Progresso da semana (neste aparelho)", reais(semana),
+      "últimos " + Math.min(7, hist.length) + " dia(s) fechado(s) aqui" +
+      (metas.metaDiaria ? " · meta 7 dias " + reais(metas.metaDiaria * 7) : ""));
+    if (jan && metas.metaMensal > 0) {
+      var brutoMes = Math.max(jan.bruto, jan.bruto + 0);
+      var pctMes = (brutoMes / metas.metaMensal) * 100;
+      cartao("Progresso do mês", reais(brutoMes),
+        num(pctMes, 0) + "% da meta mensal " + reais(metas.metaMensal) +
+        " · " + jan.diasTrabalhados + " dia(s) trabalhado(s)");
+      var hoje = new Date(dia.data + "T12:00:00");
+      var ultimoDia = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate();
+      var diasRestantes = ultimoDia - hoje.getDate();
+      var faltaMes = metas.metaMensal - brutoMes;
+      cartao("Planejamento de amanhã",
+        diasRestantes > 0 && faltaMes > 0
+          ? reais(Math.max(metas.metaDiaria, faltaMes / diasRestantes))
+          : reais(metas.metaDiaria),
+        diasRestantes > 0 && faltaMes > 0
+          ? "meta diária " + reais(metas.metaDiaria) + " + falta do mês " +
+            reais(faltaMes) + " ÷ " + diasRestantes + " dia(s) restantes"
+          : "meta diária (mês já coberto ou sem dias restantes)");
+    } else {
+      cartao("Progresso do mês", aguardando, "sem dados do mês da planilha");
+      cartao("Planejamento de amanhã",
+        metas.metaDiaria ? reais(metas.metaDiaria) : aguardando,
+        "meta diária; falta acumulada entra quando o mês tiver dados");
+    }
+    L.push("</div>");
+    el.innerHTML = L.join("");
+  }
+
+  // Etapas do registro, igual ao AppSheet (lógica em EtapasDia, data.js):
+  // - Turno 1 aberto: sem fechamento visível; Turno 2 só como opção
+  //   desabilitada. Nenhum campo do fechamento aparece nem por scroll.
+  // - Encerrou o Turno 1: opções Iniciar turno 2 OU Fechar o dia
+  //   (botão); os campos do fechamento só aparecem ao clicar nele.
+  // - Iniciou o Turno 2: o fechamento some de novo até encerrar o
+  //   Turno 2 e clicar "Fechar o dia".
+  // - Fechamento aberto: campos + calculado + confirmar + voltar.
+  //   Voltar retorna às opções sem apagar o que foi digitado.
+  // O cronômetro soma Turno 1 + Turno 2 (CalculoDia).
+  var CAMPOS_FECHAMENTO = ["dia-odo-final", "dia-bateria-final",
+    "dia-ganhos-uber", "dia-ganhos-99", "dia-bonus-missao",
+    "dia-corridas", "dia-tempo-online",
+    "dia-carregou-hoje", "dia-qtd-recargas",
+    "dia-preco-kwh-1", "dia-qtd-kwh-1", "dia-preco-kwh-2", "dia-qtd-kwh-2"];
+
+  function mostrar(id, visivel) {
+    $(id).hidden = !visivel;
+    $(id).style.display = visivel ? "" : "none";
+  }
+
+  function atualizarEtapas(reg) {
+    if (!reg) return;
+    var v = window.EtapasDia.visibilidade(reg);
+    mostrar("botao-t1-fim", v.botaoT1Fim);
+    // Turno 2: opção x campos, nunca os dois.
+    mostrar("turno2-opcao", v.turno2Opcao);
+    mostrar("turno2-campos", v.turno2Campos);
+    $("botao-t2-inicio").disabled = !v.turno2InicioHabilitado;
+    $("t2-inicio").disabled = !v.turno2Campos;
+    $("t2-fim").disabled = !v.turno2Campos;
+    $("turno2-detalhe").textContent = v.turno2InicioHabilitado
+      ? "Turno 1 encerrado. Se voltar a trabalhar, inicie o Turno 2; se terminou por hoje, toque em Fechar o dia abaixo."
+      : "Encerre o Turno 1 para poder iniciar o Turno 2.";
+    mostrar("botao-t2-fim", v.botaoT2Fim);
+    // Fechamento: opção (botão) x campos, nunca os dois, e nenhum dos
+    // dois durante o turno. Campos desabilitados fora da etapa, pra
+    // não dar pra digitar nem por foco/teclado.
+    mostrar("fechamento-opcao", v.fechamentoOpcao);
+    mostrar("bloco-fechamento", v.fechamentoCampos);
+    mostrar("bloco-calculado", v.calculado);
+    mostrar("botao-fechar-dia", v.confirmarFechamento);
+    mostrar("botao-voltar-fechamento", v.voltarDoFechamento);
+    CAMPOS_FECHAMENTO.forEach(function (id) { $(id).disabled = !v.fechamentoCampos; });
+    travarClima(!v.fechamentoCampos);
+    atualizarCamposRecargas(v.fechamentoCampos);
+    $("fechamento-detalhe").textContent = reg.turno2Inicio
+      ? "Turnos encerrados. Toque em Fechar o dia para informar odômetro final, bateria, ganhos e corridas."
+      : "Toque em Fechar o dia para informar odômetro final, bateria, ganhos e corridas.";
+  }
+
+  function atualizarTelaHoje() {
+    var reg = lerDia();
+    // Etapa 1 (sem registro): só meta/bateria/odômetro/eventos/botão.
+    // Etapa 2 (registro aberto): campos aparecem. display explícito +
+    // hidden, pra nenhum campo vazar por scroll antes de iniciar.
+    $("botao-iniciar").hidden = !!reg;
+    $("botao-iniciar").style.display = reg ? "none" : "";
+    $("iniciar-detalhe").hidden = !!reg;
+    $("iniciar-detalhe").style.display = reg ? "none" : "";
+    $("registro-dia").hidden = !reg;
+    $("registro-dia").style.display = reg ? "" : "none";
+    if (timer) { clearInterval(timer); timer = null; }
+    if (reg) {
+      preencherTela(reg);
+      atualizarEtapas(reg);
+      var tick = function () {
+        var atual = lerDia();
+        if (!atual) return;
+        var cap = dadosPlanilha ? dadosPlanilha.metas.capacidadeBateria : 44.9;
+        var c = window.CalculoDia.calcular(atual, baseDoDia(), cap);
+        $("dia-cronometro").textContent = duracaoTexto(c.msTrabalhado);
+        var etapa = window.EtapasDia.etapa(atual);
+        $("dia-cronometro-detalhe").textContent =
+          etapa === "turno1-aberto"
+            ? "Turno 1 aberto — cronômetro rodando. Encerre o Turno 1 quando parar."
+            : etapa === "turno2-aberto"
+              ? "Turno 2 aberto — cronômetro somando Turno 1 + Turno 2. Encerre o Turno 2 quando parar."
+              : etapa === "fechamento"
+                ? "Confira o fechamento e toque em Confirmar fechamento do dia."
+                : atual.turno2Inicio
+                  ? "Turnos encerrados — toque em Fechar o dia para informar o fechamento."
+                  : "Turno 1 encerrado — inicie o Turno 2 se voltar a trabalhar, ou toque em Fechar o dia.";
+      };
+      tick();
+      timer = setInterval(tick, 1000);
+      atualizarCalculado();
+    }
+    atualizarBaseNaTela();
+    var hist = lerHistorico();
+    mostrarResumoDia(hist.length ? hist[hist.length - 1] : null);
+    renderPerformance(hist.length ? hist[hist.length - 1] : null);
+  }
+
+  $("botao-iniciar").addEventListener("click", function () {
+    var base = baseDoDia();
+    salvarDia({
+      data: hojeISO(),
+      turno1Inicio: new Date().toISOString(), turno1Fim: null,
+      turno2Inicio: null, turno2Fim: null,
+      fechamentoAberto: false,
+      odoFinal: null, bateriaFinal: null,
+      ganhosUber: null, ganhos99: null, bonusMissao: 0,
+      climaTarde: null, climaNoite: null, corridas: null,
+      // Preço de energia replicado do último fechamento, como no AppSheet.
+      precoEnergia: base.precoEnergia,
+      tempoOnlineTexto: null, tempoOnlineHoras: null, tempoOnlineManual: false,
+      carregouHoje: false, qtdRecargas: 1,
+        precoKwh1: null, qtdKwh1: null, precoKwh2: null, qtdKwh2: null
+    });
+    $("dia-erro").textContent = "";
+    atualizarTelaHoje();
+  });
+
+  function marcarHora(id) {
+    $(id).value = horaAgora();
+    atualizarCalculado();
+    atualizarTelaHoje();
+  }
+  $("botao-t1-fim").addEventListener("click", function () { marcarHora("t1-fim"); });
+  $("botao-t2-inicio").addEventListener("click", function () {
+    // Só inicia depois de encerrar o Turno 1: marca a hora, os campos
+    // do Turno 2 aparecem, o fechamento some e o cronômetro volta a
+    // rodar somando.
+    var reg = lerDia();
+    if (!reg || !reg.turno1Fim || reg.turno2Inicio) return;
+    reg.fechamentoAberto = false;
+    salvarDia(reg);
+    marcarHora("t2-inicio");
+  });
+  $("botao-t2-fim").addEventListener("click", function () { marcarHora("t2-fim"); });
+
+  // Fechamento só abre clicando "Fechar o dia" com o turno vigente
+  // encerrado. Voltar retorna às opções (iniciar Turno 2 ou fechar)
+  // sem apagar o que já foi digitado no fechamento.
+  $("botao-abrir-fechamento").addEventListener("click", function () {
+    var reg = registroDaTela();
+    if (!reg || window.EtapasDia.etapa(reg) !== "opcoes") return;
+    reg.fechamentoAberto = true;
+    salvarDia(reg);
+    $("dia-erro").textContent = "";
+    $("dia-status").textContent = "";
+    $("botao-fechar-dia").textContent = "Confirmar fechamento do dia";
+    atualizarTelaHoje();
+  });
+  $("botao-voltar-fechamento").addEventListener("click", function () {
+    var reg = registroDaTela();
+    if (!reg) return;
+    reg.fechamentoAberto = false;
+    salvarDia(reg);
+    $("dia-erro").textContent = "";
+    atualizarTelaHoje();
+  });
+
+  ["t1-inicio", "t1-fim", "t2-inicio", "t2-fim", "dia-odo-final", "dia-bateria-final",
+   "dia-ganhos-uber", "dia-ganhos-99", "dia-bonus-missao",
+   "dia-corridas", "dia-tempo-online",
+   "dia-carregou-hoje", "dia-qtd-recargas",
+   "dia-preco-kwh-1", "dia-qtd-kwh-1", "dia-preco-kwh-2", "dia-qtd-kwh-2"]
+    .forEach(function (id) {
+      $(id).addEventListener("input", function () {
+        // Corrigiu o tempo online na mão: o valor dele fica, sem o
+        // pré-preenchimento sobrescrever depois.
+        if (id === "dia-tempo-online") {
+          var regOnline = lerDia();
+          if (regOnline) {
+            regOnline.tempoOnlineManual = true;
+            salvarDia(regOnline);
+          }
+        }
+        // Apagou o fim do turno vigente = turno reaberto: o fechamento
+        // fecha junto e só reabre clicando "Fechar o dia" de novo.
+        if ((id === "t1-fim" || id === "t2-fim") && !$(id).value) {
+          var reg = lerDia();
+          if (reg && reg.fechamentoAberto) {
+            reg.fechamentoAberto = false;
+            salvarDia(reg);
+          }
+        }
+        atualizarCalculado();
+      });
+    });
+
+  ["clima-tarde", "clima-noite"].forEach(function (idGrupo) {
+    document.querySelectorAll("#" + idGrupo + " button").forEach(function (botao) {
+      botao.addEventListener("click", function () {
+        var jaSelecionado = botao.classList.contains("selecionado");
+        marcarClima(idGrupo, jaSelecionado ? null : botao.dataset.clima);
+        atualizarCalculado();
+      });
+    });
+  });
+
+  // Confirmar fechamento = gravar na planilha. Enquanto grava, botão
+  // desabilitado com "Gravando…". Sucesso: mostra a linha gravada no
+  // resumo e volta pra etapa inicial. Falha: o registro NÃO é apagado,
+  // o erro aparece e o botão vira "Tentar gravar de novo" (o mesmo
+  // idTurno é reaproveitado, pra não duplicar linha em nova tentativa).
+  var gravandoDia = false;
+
+  function novoIdTurno() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return "turno-" + Date.now() + "-" + Math.floor(Math.random() * 1e9);
+  }
+
+  function travarFechamento(travado) {
+    $("botao-fechar-dia").disabled = travado;
+    $("botao-voltar-fechamento").disabled = travado;
+    $("botao-cancelar-dia").disabled = travado;
+    CAMPOS_FECHAMENTO.forEach(function (id) { $(id).disabled = travado; });
+    travarClima(travado);
+    if (travado) atualizarCamposRecargas(false);
+  }
+
+  $("botao-fechar-dia").addEventListener("click", function () {
+    if (gravandoDia) return;
+    var reg = registroDaTela();
+    // Confirmar só existe na etapa de fechamento (turno encerrado e
+    // "Fechar o dia" clicado); fora dela não fecha nada.
+    if (!reg || window.EtapasDia.etapa(reg) !== "fechamento") return;
+    var base = baseDoDia();
+    if (!reg.turno1Inicio) { $("dia-erro").textContent = "Informe o início do Turno 1."; return; }
+    if (reg.odoFinal === null || !(reg.odoFinal > 0)) {
+      $("dia-erro").textContent = "Informe o odômetro final (km do painel)."; return;
+    }
+    if (base.odoFinal && reg.odoFinal < base.odoFinal) {
+      $("dia-erro").textContent = "Odômetro final menor que o do último fechamento (" +
+        base.odoFinal + " km). Confira o painel."; return;
+    }
+    if (reg.bateriaFinal === null || reg.bateriaFinal < 0 || reg.bateriaFinal > 100) {
+      $("dia-erro").textContent = "Informe a bateria final entre 0 e 100%."; return;
+    }
+    if (reg.bonusMissao < 0) {
+      $("dia-erro").textContent = "O bônus de missão não pode ser negativo."; return;
+    }
+    if (window.TempoOnline.parse(reg.tempoOnlineTexto) === null) {
+      $("dia-erro").textContent =
+        "Informe o tempo online maior que zero (ex.: 10, 10:30 ou 10,5), como no app da Uber.";
+      return;
+    }
+    if (reg.carregouHoje) {
+      if (!(reg.precoKwh1 > 0) || !(reg.qtdKwh1 > 0)) {
+        $("dia-erro").textContent =
+          "Informe o preço do kWh e a quantidade de kWh da primeira recarga.";
+        return;
+      }
+      if (reg.qtdRecargas === 2 && (!(reg.precoKwh2 > 0) || !(reg.qtdKwh2 > 0))) {
+        $("dia-erro").textContent =
+          "Informe o preço do kWh e a quantidade de kWh da segunda recarga.";
+        return;
+      }
+    }
+    $("dia-erro").textContent = "";
+    if (!reg.turno1Fim && !reg.turno2Inicio) reg.turno1Fim = new Date().toISOString();
+    if (reg.turno2Inicio && !reg.turno2Fim) reg.turno2Fim = new Date().toISOString();
+    if (!reg.idTurno) reg.idTurno = novoIdTurno();
+    salvarDia(reg);
+
+    var cap = dadosPlanilha ? dadosPlanilha.metas.capacidadeBateria : 44.9;
+    var calculado = window.CalculoDia.calcular(reg, base, cap);
+    if (!(calculado.horas > 0)) {
+      $("dia-erro").textContent =
+        "Tempo online zerado não grava. Informe o tempo online (ex.: 10 ou 10:30).";
+      return;
+    }
+    if (typeof reg.bateriaFinal !== "number" || !isFinite(reg.bateriaFinal)) {
+      $("dia-erro").textContent = "Bateria final inválida — informe só o número, entre 0 e 100.";
+      return;
+    }
+
+    gravandoDia = true;
+    travarFechamento(true);
+    $("botao-fechar-dia").textContent = "Gravando na planilha…";
+    $("dia-status").textContent = "Gravando o fechamento na planilha 2027…";
+
+    window.DataLayer.fecharDia({
+      data: reg.data,
+      ganhosUber: reg.ganhosUber || 0,
+      odometroFinal: reg.odoFinal,
+      precoEnergia: reg.precoEnergia,
+      ganhos99: reg.ganhos99 || 0,
+      horasTrabalhada: calculado.horas,
+      idTurno: reg.idTurno,
+      horaInicioT1: horaDeISO(reg.turno1Inicio),
+      horaFimT1: horaDeISO(reg.turno1Fim),
+      horaInicioT2: reg.turno2Inicio ? horaDeISO(reg.turno2Inicio) : "",
+      horaFimT2: reg.turno2Fim ? horaDeISO(reg.turno2Fim) : "",
+      qtdCorridas: reg.corridas || 0,
+      bateriaFinalPct: reg.bateriaFinal,
+      abasteceuHoje: reg.carregouHoje ? "Sim" : "Não",
+      qtdRecargas: reg.carregouHoje ? reg.qtdRecargas : 0,
+      precoKwh1: reg.carregouHoje ? reg.precoKwh1 : null,
+      qtdKwh1: reg.carregouHoje ? reg.qtdKwh1 : null,
+      precoKwh2: reg.carregouHoje && reg.qtdRecargas === 2 ? reg.precoKwh2 : null,
+      qtdKwh2: reg.carregouHoje && reg.qtdRecargas === 2 ? reg.qtdKwh2 : null,
+      bonusMissao: reg.bonusMissao || 0,
+      climaTarde: reg.climaTarde || null,
+      climaNoite: reg.climaNoite || null
+    }).then(function (resposta) {
+      gravandoDia = false;
+      var hist = lerHistorico();
+      hist.push({
+        data: reg.data, registro: reg, base: base, calculado: calculado,
+        linhaGravada: resposta.linha
+      });
+      localStorage.setItem(CHAVE_HISTORICO, JSON.stringify(hist));
+      // Este fechamento vira a base de amanhã: odômetro, bateria e preço.
+      localStorage.setItem(CHAVE_BASE, JSON.stringify({
+        data: reg.data, odoFinal: reg.odoFinal,
+        bateriaFinal: reg.bateriaFinal, precoEnergia: reg.precoEnergia
+      }));
+      salvarDia(null);
+      $("botao-fechar-dia").textContent = "Confirmar fechamento do dia";
+      $("dia-status").textContent = "";
+      atualizarTelaHoje();
+      atualizarProgressoMeta(0);
+      // Pós-fechamento igual AppSheet: abre a Performance do Dia.
+      document.querySelector('.abas button[data-tela="performance"]').click();
+    }).catch(function (e) {
+      // Falhou: mantém o registro exatamente como estava, mostra o
+      // erro e deixa tentar de novo. Nada é apagado.
+      gravandoDia = false;
+      salvarDia(reg);
+      travarFechamento(false);
+      atualizarEtapas(reg);
+      $("botao-fechar-dia").textContent = "Tentar gravar de novo";
+      $("dia-status").textContent = "";
+      $("dia-erro").textContent = "Não gravou na planilha (" + e.message +
+        "). O registro continua aqui, sem apagar nada — confira a " +
+        "internet e toque em Tentar gravar de novo.";
+    });
+  });
+
+  $("botao-cancelar-dia").addEventListener("click", function () {
+    if (window.confirm("Cancelar o registro de hoje? Os dados digitados serão apagados.")) {
+      salvarDia(null);
+      atualizarTelaHoje();
+    }
+  });
+
+  // ---------- Dados ao vivo ----------
+  function renderEventos(eventos) {
+    var hoje = hojeISO();
+    var doDia = eventos.filter(function (e) { return e.Data === hoje; });
+    var lista = doDia.length ? doDia : eventos.slice(0, 3);
+    $("eventos-titulo").textContent = doDia.length
+      ? "Eventos do dia"
+      : "Eventos do dia · nenhum hoje, próximos:";
+    if (!lista.length) {
+      $("lista-eventos").innerHTML =
+        '<p class="detalhe">Nenhum evento próximo na planilha 2027.</p>';
+      return;
+    }
+    $("lista-eventos").innerHTML = lista.map(function (e) {
+      var data = e.Data.split("-").reverse().join("/");
+      var top = e.Pico && /top/i.test(e.Pico)
+        ? ' <span class="badge-top">TOP</span>' : "";
+      var ponto = [e.Local, e.Endereco, e.Bairro].filter(Boolean).join(" · ");
+      return '<p class="evento"><strong>' + esc(data) +
+        (e.Dia ? " (" + esc(e.Dia) + ")" : "") + "</strong> · " + esc(e.Evento) + top +
+        (ponto ? '<br><span class="detalhe">📍 ' + esc(ponto) + "</span>" : "") +
+        ((e.Inicio || e.Saida_estimada)
+          ? '<br><span class="detalhe">' +
+            (e.Inicio ? "início " + esc(e.Inicio) : "") +
+            (e.Inicio && e.Saida_estimada ? " · " : "") +
+            (e.Saida_estimada ? esc(e.Saida_estimada) : "") +
+            (e.Pico && !/top/i.test(e.Pico) ? " · pico " + esc(e.Pico) : "") +
+            "</span>" : "") +
+        "</p>";
+    }).join("");
+  }
+
+  window.DataLayer.carregar().then(function (d) {
+    dadosPlanilha = d;
+    var metas = d.metas;
+    $("meta-diaria").textContent = reais(metas.metaDiaria);
+    $("meta-mensal").textContent = reais(metas.metaMensal);
+    $("meta-km").textContent = reais(metas.metaKm) + "/km";
+    $("meta-hora").textContent = reais(metas.metaHora) + "/h";
+    $("meta-km-dia").textContent = Math.round(metas.kmDia) + " km";
+    $("meta-energia").textContent = reais(metas.custoEnergiaKm) + "/km";
+
+    var hojeFmt = new Date().toLocaleDateString("pt-BR",
+      { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
+    $("hoje-data").textContent = "Hoje · " + hojeFmt;
+
+    $("mes-bruto").textContent = reais(d.janeiro.bruto);
+    $("mes-km").textContent = d.janeiro.km.toLocaleString("pt-BR") + " km";
+    $("mes-dias").textContent = d.janeiro.diasTrabalhados;
+    var pct = metas.metaMensal > 0 ? Math.min(100, (d.janeiro.bruto / metas.metaMensal) * 100) : 0;
+    $("mes-barra").style.width = pct + "%";
+    $("mes-meta-texto").textContent =
+      num(pct, 0) + "% da meta mensal de " + reais(metas.metaMensal);
+    $("mes-explicacao").textContent = d.janeiro.comecou
+      ? "Números do DIÁRIO UBER JAN da planilha 2027."
+      : "Janeiro/2027 está zerado na planilha — o mês começa no primeiro turno de 2027. Dezembro/2026 continua no app e na planilha 2026.";
+
+    renderEventos(d.eventos);
+    // Preço de energia replicado da base (abertura/último fechamento)
+    // se o registro já estava aberto antes dos dados chegarem.
+    var regAberto = lerDia();
+    if (regAberto && regAberto.precoEnergia == null && baseDoDia().precoEnergia) {
+      regAberto.precoEnergia = baseDoDia().precoEnergia;
+      salvarDia(regAberto);
+    }
+    atualizarTelaHoje();
+    var reg = lerDia();
+    atualizarProgressoMeta(reg ? (reg.ganhosUber || 0) + (reg.ganhos99 || 0) +
+      (reg.bonusMissao || 0) : 0);
+  }).catch(function (e) {
+    var aviso = $("aviso-erro");
+    aviso.hidden = false;
+    aviso.textContent = "Não consegui ler a planilha 2027 agora (" + e.message +
+      "). Confira a internet e recarregue. Nenhum número de exemplo é mostrado no lugar. " +
+      "O registro do dia continua neste aparelho; a gravação do " +
+      "fechamento pede internet e pode ser tentada de novo.";
+    $("hoje-data").textContent = "Sem conexão com a planilha 2027";
+    $("hoje-progresso").textContent = "Meta indisponível sem conexão.";
+    $("lista-eventos").innerHTML = '<p class="detalhe">Eventos indisponíveis sem conexão.</p>';
+    atualizarTelaHoje();
+  });
+
+  atualizarTelaHoje();
+
+  // ---------- Calculadora de carga ----------
+  var CAPACIDADE = 44.9;
+  var CURVA = [
+    { ate: 66, kw: 66 },
+    { ate: 85, kw: 44 },
+    { ate: 95, kw: 27 },
+    { ate: 100, kw: 13 }
+  ];
+
+  function calcularCarga() {
+    var inicial = Math.max(0, Math.min(100, parseFloat($("carga-inicial").value) || 0));
+    var alvo = Math.max(0, Math.min(100, parseFloat($("carga-alvo").value) || 0));
+    var totem = Math.max(1, parseFloat($("carga-totem").value) || 1);
+    var preco = Math.max(0, parseFloat($("carga-preco").value) || 0);
+    var dividida = $("carga-dividida").checked;
+    var teto = dividida ? totem * 0.47 : totem;
+
+    var horas = 0, anterior = inicial;
+    CURVA.forEach(function (trecho) {
+      var fim = Math.min(alvo, trecho.ate);
+      if (fim > anterior) {
+        horas += (((fim - anterior) / 100) * CAPACIDADE) / Math.min(trecho.kw, teto);
+        anterior = fim;
+      }
+    });
+
+    var energia = Math.max(0, ((alvo - inicial) / 100) * CAPACIDADE);
+    var minutos = Math.round(horas * 60);
+    var custo = energia * preco;
+    var km = energia * 7.5;
+
+    $("carga-tempo").textContent = minutos >= 60
+      ? Math.floor(minutos / 60) + "h" + String(minutos % 60).padStart(2, "0")
+      : minutos + " min";
+    $("carga-kwh").textContent = num(energia, 1) + " kWh";
+    $("carga-custo").textContent = reais(custo);
+    $("carga-custo-km").textContent = km > 0 ? reais(custo / km) + "/km" : "—";
+  }
+
+  ["carga-inicial", "carga-alvo", "carga-totem", "carga-preco", "carga-dividida"]
+    .forEach(function (id) { $(id).addEventListener("input", calcularCarga); });
+  calcularCarga();
+
+  if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
+    navigator.serviceWorker.register("sw.js").catch(function () { /* segue sem offline */ });
+  }
+})();

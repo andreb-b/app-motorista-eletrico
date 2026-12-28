@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motorista Elétrico</title>
+<meta name="theme-color" content="#0b2a4a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="tela-senha" class="tela-senha" hidden>
+  <form id="form-senha" class="cartao formulario cartao-senha">
+    <span class="rotulo">Motorista Elétrico</span>
+    <strong>Senha do app</strong>
+    <p class="detalhe">Digite a senha para acessar seus dados. Ela não fica no código do app.</p>
+    <label>Senha <input id="campo-senha-app" type="password" autocomplete="current-password" required></label>
+    <label class="linha-toggle"><span>Salvar neste aparelho</span><input id="salvar-senha-app" type="checkbox" checked></label>
+    <p class="detalhe" id="erro-senha-app" role="alert"></p>
+    <button class="botao-iniciar" type="submit">Entrar</button>
+  </form>
+</div>
+
+<header class="topo">
+  <div>
+    <h1>Motorista Elétrico</h1>
+    <p class="subtitulo">BYD Dolphin GS · Curitiba/Pinhais</p>
+  </div>
+  <span id="selo-fonte" class="selo selo-vivo">planilha 2027 ao vivo</span>
+</header>
+
+<main>
+  <div id="aviso-erro" class="aviso-erro" hidden></div>
+
+  <!-- HOJE -->
+  <section id="tela-hoje" class="tela ativa">
+    <p class="rotulo-data" id="hoje-data">Carregando da planilha 2027…</p>
+
+    <div class="cartao destaque">
+      <span class="rotulo">Meta do dia · bruto</span>
+      <strong class="numero-grande" id="hoje-meta">—</strong>
+      <div class="barra-meta"><div id="hoje-barra"></div></div>
+      <span class="detalhe" id="hoje-progresso">Carregando…</span>
+    </div>
+
+    <div class="grade">
+      <div class="cartao">
+        <span class="rotulo">Bateria · último fechamento</span>
+        <strong id="hoje-bateria">—</strong>
+        <span class="detalhe" id="hoje-bateria-detalhe"></span>
+      </div>
+      <div class="cartao">
+        <span class="rotulo">Odômetro · último fechamento</span>
+        <strong id="hoje-odo">—</strong>
+        <span class="detalhe" id="hoje-odo-detalhe"></span>
+      </div>
+    </div>
+
+    <div class="cartao" id="cartao-eventos">
+      <span class="rotulo" id="eventos-titulo">Eventos do dia</span>
+      <div id="lista-eventos"><p class="detalhe">Carregando…</p></div>
+    </div>
+
+    <button id="botao-iniciar" class="botao-iniciar" type="button">▶ Iniciar trabalho</button>
+    <p class="detalhe centro" id="iniciar-detalhe">Ao iniciar, abre o registro do dia igual ao AppSheet: você só informa o odômetro final no fechamento.</p>
+
+    <!-- REGISTRO DO DIA (esquema AppSheet) -->
+    <div class="cartao formulario" id="registro-dia" hidden>
+      <span class="rotulo">Registro do dia</span>
+      <strong class="numero-grande" id="dia-cronometro">00:00:00</strong>
+      <span class="detalhe" id="dia-cronometro-detalhe"></span>
+
+      <div class="bloco-turno">
+        <span class="rotulo">Turno 1</span>
+        <label>Início <input id="t1-inicio" type="time" step="1"></label>
+        <label>Fim <input id="t1-fim" type="time" step="1"></label>
+        <button id="botao-t1-fim" class="botao-secundario" type="button">Encerrar Turno 1 agora</button>
+      </div>
+
+      <div class="bloco-turno" id="bloco-turno2">
+        <span class="rotulo">Turno 2 (opcional)</span>
+        <!-- Etapa: antes de encerrar o Turno 1 e clicar, só a opção.
+             Os campos do Turno 2 só aparecem depois de iniciar. -->
+        <div id="turno2-opcao">
+          <button id="botao-t2-inicio" class="botao-secundario" type="button" disabled>▶ Iniciar turno 2</button>
+          <p class="detalhe" id="turno2-detalhe">Encerre o Turno 1 para poder iniciar o Turno 2.</p>
+        </div>
+        <div id="turno2-campos" hidden>
+          <label>Início <input id="t2-inicio" type="time" step="1"></label>
+          <label>Fim <input id="t2-fim" type="time" step="1"></label>
+          <button id="botao-t2-fim" class="botao-secundario" type="button">Encerrar Turno 2 agora</button>
+        </div>
+      </div>
+
+      <!-- Etapa: o fechamento NÃO fica aberto durante o turno. Encerrado
+           o turno vigente, aparece só esta opção; os campos abaixo só
+           aparecem depois de clicar "Fechar o dia". -->
+      <div class="bloco-turno" id="fechamento-opcao" hidden>
+        <span class="rotulo">Fechamento do dia</span>
+        <button id="botao-abrir-fechamento" class="botao-turno aberto" type="button">Fechar o dia</button>
+        <p class="detalhe" id="fechamento-detalhe"></p>
+      </div>
+
+      <div class="bloco-turno" id="bloco-fechamento" hidden>
+        <span class="rotulo">Fechamento do dia</span>
+        <label>Odômetro final (km) <input id="dia-odo-final" type="number" min="0" step="1" inputmode="numeric" placeholder="painel"></label>
+        <label>Bateria final (%) <input id="dia-bateria-final" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="%"></label>
+        <label>Ganhos Uber (R$) <input id="dia-ganhos-uber" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></label>
+        <label>Ganhos 99 (R$) <input id="dia-ganhos-99" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></label>
+        <label>Bônus de missão (R$) <input id="dia-bonus-missao" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" value="0"></label>
+        <label>Corridas <input id="dia-corridas" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label>
+        <label>Tempo online (app da Uber) <input id="dia-tempo-online" type="text" inputmode="numeric" autocomplete="off" placeholder="ex.: 10, 10:30 ou 10,5"></label>
+        <p class="detalhe">Aceita 10, 10:30, 10h30 ou 10,5, como aparece no app da Uber. Já vem preenchido com a duração dos turnos; é só corrigir se o tempo online foi outro. É esse tempo que vale pro R$/hora.</p>
+        <div class="campo-clima">
+          <span>Clima da tarde</span>
+          <div class="botoes-clima" id="clima-tarde" role="group" aria-label="Clima da tarde">
+            <button type="button" data-clima="Sol" aria-pressed="false">Sol</button>
+            <button type="button" data-clima="Nublado" aria-pressed="false">Nublado</button>
+            <button type="button" data-clima="Chuva" aria-pressed="false">Chuva</button>
+            <button type="button" data-clima="Temporal" aria-pressed="false">Temporal</button>
+          </div>
+        </div>
+        <div class="campo-clima">
+          <span>Clima da noite</span>
+          <div class="botoes-clima" id="clima-noite" role="group" aria-label="Clima da noite">
+            <button type="button" data-clima="Sol" aria-pressed="false">Sol</button>
+            <button type="button" data-clima="Nublado" aria-pressed="false">Nublado</button>
+            <button type="button" data-clima="Chuva" aria-pressed="false">Chuva</button>
+            <button type="button" data-clima="Temporal" aria-pressed="false">Temporal</button>
+          </div>
+        </div>
+        <!-- Sem campo geral de preço: preço só nos campos de cada
+             recarga. Não carregou = cálculo/POST usam escondido o
+             último preço registrado. -->
+        <label>Carregou hoje?
+          <select id="dia-carregou-hoje">
+            <option value="nao" selected>Não</option>
+            <option value="sim">Sim</option>
+          </select>
+        </label>
+        <div id="bloco-recargas" hidden>
+          <label>Quantas recargas?
+            <select id="dia-qtd-recargas">
+              <option value="1" selected>1</option>
+              <option value="2">2</option>
+            </select>
+          </label>
+          <span class="rotulo">Recarga 1</span>
+          <label>Preço do kWh (R$/kWh) <input id="dia-preco-kwh-1" type="number" min="0" step="0.01" inputmode="decimal" placeholder="R$/kWh"></label>
+          <label>Quantidade de kWh <input id="dia-qtd-kwh-1" type="number" min="0" step="0.1" inputmode="decimal" placeholder="kWh"></label>
+          <div id="bloco-recarga-2" hidden>
+            <span class="rotulo">Recarga 2</span>
+            <label>Preço do kWh (R$/kWh) <input id="dia-preco-kwh-2" type="number" min="0" step="0.01" inputmode="decimal" placeholder="R$/kWh"></label>
+            <label>Quantidade de kWh <input id="dia-qtd-kwh-2" type="number" min="0" step="0.1" inputmode="decimal" placeholder="kWh"></label>
+          </div>
+          <p class="detalhe">O preço de energia do dia passa a ser o da primeira recarga.</p>
+        </div>
+      </div>
+
+      <div class="bloco-turno calculado" id="bloco-calculado" hidden>
+        <span class="rotulo">Calculado pelo app (não digita)</span>
+        <div id="dia-calculado" class="resumo-texto"></div>
+      </div>
+
+      <button id="botao-fechar-dia" class="botao-turno aberto" type="button" hidden>Confirmar fechamento do dia</button>
+      <button id="botao-voltar-fechamento" class="botao-secundario" type="button" hidden>Voltar às opções</button>
+      <button id="botao-cancelar-dia" class="botao-cancelar" type="button">Cancelar este registro</button>
+      <p class="detalhe" id="dia-status"></p>
+      <p class="detalhe" id="dia-erro"></p>
+    </div>
+
+    <div class="cartao" id="resumo-ultimo-dia" hidden>
+      <span class="rotulo">Resumo do último dia fechado</span>
+      <div id="resumo-ultimo-texto" class="resumo-texto"></div>
+    </div>
+
+    <p class="detalhe centro">Ao confirmar o fechamento, o dia é gravado na planilha 2027 (Respostas_App). Se a gravação falhar, o registro fica neste aparelho pra tentar de novo.</p>
+  </section>
+
+  <!-- PERFORMANCE DO DIA (pós-fechamento, igual AppSheet) -->
+  <section id="tela-performance" class="tela">
+    <p class="rotulo-data">Performance do Dia</p>
+    <div id="performance-conteudo">
+      <p class="detalhe">Nenhum dia fechado ainda neste aparelho. Ao confirmar o fechamento, a performance completa do dia aparece aqui.</p>
+    </div>
+  </section>
+
+  <!-- MÊS -->
+  <section id="tela-mes" class="tela">
+    <p class="rotulo-data">Mês · janeiro/2027 · planilha 2027 ao vivo</p>
+    <div class="cartao destaque">
+      <span class="rotulo">Bruto de janeiro</span>
+      <strong class="numero-grande" id="mes-bruto">—</strong>
+      <div class="barra-meta"><div id="mes-barra"></div></div>
+      <span class="detalhe" id="mes-meta-texto"></span>
+    </div>
+    <div class="grade">
+      <div class="cartao"><span class="rotulo">Km no mês</span><strong id="mes-km">—</strong></div>
+      <div class="cartao"><span class="rotulo">Dias trabalhados</span><strong id="mes-dias">—</strong></div>
+    </div>
+    <p class="detalhe" id="mes-explicacao"></p>
+  </section>
+
+  <!-- METAS -->
+  <section id="tela-metas" class="tela">
+    <p class="rotulo-data">Metas · planilha 2027 ao vivo</p>
+    <div class="grade">
+      <div class="cartao"><span class="rotulo">Meta diária</span><strong id="meta-diaria">—</strong></div>
+      <div class="cartao"><span class="rotulo">Meta mensal</span><strong id="meta-mensal">—</strong></div>
+      <div class="cartao"><span class="rotulo">Meta por km</span><strong id="meta-km">—</strong></div>
+      <div class="cartao"><span class="rotulo">Meta por hora</span><strong id="meta-hora">—</strong></div>
+      <div class="cartao"><span class="rotulo">Km por dia</span><strong id="meta-km-dia">—</strong></div>
+      <div class="cartao"><span class="rotulo">Custo de energia</span><strong class="despesa" id="meta-energia">—</strong></div>
+    </div>
+    <p class="detalhe">Meta diária e mensal são o bruto necessário para cobrir custos do carro, despesas pessoais e o lucro desejado. Verde é lucro, vermelho claro é despesa.</p>
+  </section>
+
+  <!-- CARGA -->
+  <section id="tela-carga" class="tela">
+    <p class="rotulo-data">Calculadora de carga · Dolphin GS 44,9 kWh</p>
+    <div class="cartao formulario">
+      <label>Bateria inicial (%) <input id="carga-inicial" type="number" min="0" max="100" value="23"></label>
+      <label>Bateria alvo (%) <input id="carga-alvo" type="number" min="0" max="100" value="100"></label>
+      <label>Potência do totem (kW) <input id="carga-totem" type="number" min="1" value="60"></label>
+      <label>Preço da energia (R$/kWh) <input id="carga-preco" type="number" min="0" step="0.01" value="1.59"></label>
+      <label class="linha-toggle">
+        <span>Carga dividida (outro carro no totem)</span>
+        <input id="carga-dividida" type="checkbox">
+      </label>
+    </div>
+    <div class="grade">
+      <div class="cartao"><span class="rotulo">Tempo estimado</span><strong id="carga-tempo">—</strong></div>
+      <div class="cartao"><span class="rotulo">Energia</span><strong id="carga-kwh">—</strong></div>
+      <div class="cartao"><span class="rotulo">Custo total</span><strong class="despesa" id="carga-custo">—</strong></div>
+      <div class="cartao"><span class="rotulo">Custo por km</span><strong class="despesa" id="carga-custo-km">—</strong></div>
+    </div>
+    <p class="detalhe">Curva do carro: 66 kW até 66%, 44 kW até 85%, 27 kW até 95%, 13 kW até 100%. Carga dividida conta a sessão inteira a 47% da potência do totem.</p>
+  </section>
+</main>
+
+<footer>
+  <button id="botao-sair-senha" class="botao-sair-senha" type="button">Sair / trocar senha</button>
+  <p id="rodape-texto">Metas, janeiro e eventos vêm da planilha 2027 ao vivo. O fechamento do dia é gravado nela (Respostas_App).</p>
+</footer>
+
+<nav class="abas" aria-label="Telas">
+  <button type="button" data-tela="hoje" class="ativa">Hoje</button>
+  <button type="button" data-tela="performance">Performance</button>
+  <button type="button" data-tela="mes">Mês</button>
+  <button type="button" data-tela="metas">Metas</button>
+  <button type="button" data-tela="carga">Carga</button>
+</nav>
+
+<script src="config.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
