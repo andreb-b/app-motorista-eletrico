@@ -486,8 +486,17 @@ body.carregando .hoje-meta-grande { animation: selo-pulso 1.2s ease-in-out infin
   border: 1px solid rgba(125,211,252,.4); background: var(--azul); color: var(--texto);
 }
 .botao-nao-trabalhei {
-  font-family: inherit; font-size: 15px; font-weight: 600;
-  padding: 12px; border-radius: 12px; cursor: pointer; width: 100%;
-  background: none; color: var(--texto-suave);
-  border: 1px dashed rgba(125,211,252,.45); margin-top: 4px;
+  font-family: inherit; font-size: 17px; font-weight: 700;
+  padding: 16px; border-radius: 14px; cursor: pointer; width: 100%;
+  background: linear-gradient(160deg, rgba(245,158,11,.28), rgba(245,158,11,.14));
+  color: #fde68a;
+  border: 2px solid #f59e0b; margin-top: 10px;
+  box-shadow: 0 6px 18px rgba(245,158,11,.25);
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+}
+.botao-nao-trabalhei:active { transform: scale(0.99); }
+.icone-nao-trabalhei {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 50%; flex: none;
+  background: #f59e0b; color: #451a03; font-size: 15px; line-height: 1;
 }
