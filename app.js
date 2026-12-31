@@ -371,6 +371,7 @@
     var c = window.CalculoDia.calcular(reg, baseDoDia(), cap);
     $("dia-calculado").innerHTML = textoCalculado(c);
     atualizarProgressoMeta(c.brutoTotal);
+    atualizarTempoMeta(c);
   }
 
   function atualizarProgressoMeta(brutoLocal) {
@@ -392,28 +393,50 @@
     }
   }
 
-  function atualizarBaseNaTela() {
-    var base = baseDoDia();
-    if (base.bateriaFinal !== null) {
-      $("hoje-bateria").textContent = base.bateriaFinal + "%";
-      $("hoje-bateria-barra").style.width =
-        Math.max(0, Math.min(100, base.bateriaFinal)) + "%";
-      $("hoje-bateria-detalhe").textContent = "É a bateria inicial de hoje" +
-        (base.data ? " (fechamento de " + base.data.split("-").reverse().join("/") + ")" : "") + ".";
+  // Cartão "Tempo da meta": horas trabalhadas hoje (cronômetro dos
+  // turnos; tempo online corrigido à mão no fechamento manda) rumo à
+  // meta de horas/dia da planilha (Meta_horas_diarias, senão 10h).
+  // Bateria/odômetro do último fechamento seguem só internos, como
+  // base de cálculo — Andrébp não quer vê-los na tela.
+  function formatarHorasMeta(ms) {
+    var minutos = Math.max(0, Math.floor(ms / 60000));
+    return Math.floor(minutos / 60) + "h" +
+      String(minutos % 60).padStart(2, "0");
+  }
+  function atualizarTempoMeta(c) {
+    var metaHoras = dadosPlanilha && dadosPlanilha.metas.metaHorasDia > 0
+      ? dadosPlanilha.metas.metaHorasDia : 10;
+    var ms = 0;
+    if (c) {
+      var reg = lerDia();
+      ms = reg && reg.tempoOnlineManual && c.msOnline !== null
+        ? c.msOnline : c.msTrabalhado;
     } else {
-      $("hoje-bateria").textContent = "—";
-      $("hoje-bateria-barra").style.width = "0";
-      $("hoje-bateria-detalhe").textContent =
-        "Ainda sem fechamento registrado. Registre a bateria final no fechamento de hoje.";
+      var regAtual = lerDia();
+      if (regAtual) {
+        var cap = dadosPlanilha ? dadosPlanilha.metas.capacidadeBateria : 44.9;
+        return atualizarTempoMeta(
+          window.CalculoDia.calcular(regAtual, baseDoDia(), cap));
+      }
+      var hist = lerHistorico();
+      var ultimo = hist.length ? hist[hist.length - 1] : null;
+      if (ultimo && ultimo.data === hojeISO() && ultimo.calculado) {
+        ms = ultimo.calculado.msOnline !== null &&
+          ultimo.registro && ultimo.registro.tempoOnlineManual
+          ? ultimo.calculado.msOnline : ultimo.calculado.msTrabalhado;
+      }
     }
-    if (base.odoFinal) {
-      $("hoje-odo").textContent = base.odoFinal.toLocaleString("pt-BR") + " km";
-      $("hoje-odo-detalhe").textContent = "Odômetro inicial de hoje — você só informa o final.";
-    } else {
-      $("hoje-odo").textContent = "—";
-      $("hoje-odo-detalhe").textContent =
-        "Aguardando o estado de abertura de 2027 (odômetro de 31/12).";
-    }
+    var metaMs = metaHoras * 3600000;
+    var pct = metaMs > 0 ? Math.min(100, (ms / metaMs) * 100) : 0;
+    var metaTexto = formatarHorasMeta(metaMs);
+    $("hoje-tempo").textContent = formatarHorasMeta(ms);
+    $("hoje-tempo-pct").textContent = num(pct, 0) + "% da meta";
+    $("hoje-tempo-barra").style.width = pct + "%";
+    $("hoje-tempo-detalhe").textContent = ms >= metaMs
+      ? "Meta de " + metaTexto + " batida 🎉 · " +
+        formatarHorasMeta(ms) + " trabalhadas hoje"
+      : formatarHorasMeta(ms) + " de " + metaTexto +
+        " · faltam " + formatarHorasMeta(metaMs - ms);
   }
 
   function mostrarResumoDia(dia) {
@@ -594,7 +617,7 @@
 
   function atualizarTelaHoje() {
     var reg = lerDia();
-    // Etapa 1 (sem registro): só meta/bateria/odômetro/eventos/botão.
+    // Etapa 1 (sem registro): só meta/tempo da meta/eventos/botão.
     // Etapa 2 (registro aberto): campos aparecem. display explícito +
     // hidden, pra nenhum campo vazar por scroll antes de iniciar.
     $("botao-iniciar").hidden = !!reg;
@@ -613,6 +636,7 @@
         var cap = dadosPlanilha ? dadosPlanilha.metas.capacidadeBateria : 44.9;
         var c = window.CalculoDia.calcular(atual, baseDoDia(), cap);
         $("dia-cronometro").textContent = duracaoTexto(c.msTrabalhado);
+        atualizarTempoMeta(c);
         var etapa = window.EtapasDia.etapa(atual);
         $("dia-cronometro-detalhe").textContent =
           etapa === "turno1-aberto"
@@ -629,7 +653,7 @@
       timer = setInterval(tick, 1000);
       atualizarCalculado();
     }
-    atualizarBaseNaTela();
+    atualizarTempoMeta();
     var hist = lerHistorico();
     mostrarResumoDia(hist.length ? hist[hist.length - 1] : null);
     renderPerformance(hist.length ? hist[hist.length - 1] : null);

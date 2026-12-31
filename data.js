@@ -175,6 +175,21 @@
           metaKm: numero(m["Meta_diaria_km"]),
           metaHora: numero(m["Meta_hora"]),
           kmDia: numero(m["Meta_km_dia"]),
+          // Meta de horas/dia (Parametro_eletrico Meta_horas_diarias,
+          // pode vir número ou texto "10 Horas"); sem ela, app usa 10.
+          metaHorasDia: (function () {
+            var fontes = [m, p];
+            for (var i = 0; i < fontes.length; i++) {
+              for (var chave in fontes[i]) {
+                if (!/meta.*horas.*diar|horas.*diar/i.test(chave)) continue;
+                var v = fontes[i][chave];
+                var n = typeof v === "number" ? v
+                  : parseFloat(String(v).replace(",", "."));
+                if (isFinite(n) && n > 0 && n <= 24) return n;
+              }
+            }
+            return null;
+          })(),
           custoEnergiaKm: numero(p["Custo por km Combutivel"]),
           custoFixoDia: (function () {
             if (numero(r.custoFixoDia) > 0) return numero(r.custoFixoDia);

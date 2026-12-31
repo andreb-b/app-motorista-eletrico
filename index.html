@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261230-hoje1">
+<link rel="stylesheet" href="styles.css?v=20261230-tempo1">
 </head>
 <body>
 <div id="tela-senha" class="tela-senha" hidden>
@@ -49,18 +49,14 @@
       <span class="detalhe hoje-progresso" id="hoje-progresso">Carregando…</span>
     </div>
 
-    <div class="hoje-grade">
-      <div class="cartao hoje-cartao">
-        <span class="rotulo">⚡ Bateria · último fechamento</span>
-        <strong id="hoje-bateria">—</strong>
-        <div class="hoje-bateria-trilho" aria-hidden="true"><div id="hoje-bateria-barra"></div></div>
-        <span class="detalhe" id="hoje-bateria-detalhe"></span>
+    <div class="cartao hoje-tempo">
+      <span class="rotulo">⏱ Tempo da meta · horas trabalhadas hoje</span>
+      <div class="hoje-hero-linha">
+        <strong class="hoje-tempo-grande" id="hoje-tempo">0h00</strong>
+        <span class="hoje-pct-selo" id="hoje-tempo-pct">0% da meta</span>
       </div>
-      <div class="cartao hoje-cartao">
-        <span class="rotulo">Odômetro · último fechamento</span>
-        <strong id="hoje-odo">—</strong>
-        <span class="detalhe" id="hoje-odo-detalhe"></span>
-      </div>
+      <div class="barra-meta hoje-barra-meta"><div id="hoje-tempo-barra"></div></div>
+      <span class="detalhe hoje-progresso" id="hoje-tempo-detalhe">Meta de 10h no dia · faltam 10h00</span>
     </div>
 
     <div class="cartao hoje-eventos" id="cartao-eventos">
@@ -389,8 +385,8 @@
   <button type="button" id="botao-mais" aria-haspopup="menu" aria-expanded="false">Mais</button>
 </nav>
 
-<script src="config.js?v=20261230-hoje1"></script>
-<script src="data.js?v=20261230-hoje1"></script>
-<script src="app.js?v=20261230-hoje1"></script>
+<script src="config.js?v=20261230-tempo1"></script>
+<script src="data.js?v=20261230-tempo1"></script>
+<script src="app.js?v=20261230-tempo1"></script>
 </body>
 </html>
