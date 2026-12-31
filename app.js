@@ -1100,27 +1100,61 @@
     { ate: 100, kw: 13 }
   ];
 
+  // Réplica da calculadora AppSheet calibrada (ver
+  // ~/memory/topics/appsheet-charging-calculator.md): energia com
+  // calibração 1,15, tempo com multiplicador 1,30 (1,04 e teto
+  // totem×0,86 só para totem ≤30 kW sozinho), dividida = totem×0,47
+  // na sessão inteira, sozinho ciclo 1 = MIN(66, totem×1,10) e
+  // ciclos 2–4 = MIN(ciclo, totem nominal).
+  function potenciaCiclo(indice, trechoKw, totem, dividida) {
+    if (dividida) return Math.min(trechoKw, totem * 0.47);
+    if (totem <= 30) return Math.min(trechoKw, totem * 0.86);
+    if (indice === 0) return Math.min(trechoKw, totem * 1.10);
+    return Math.min(trechoKw, totem);
+  }
+
+  function minutosTrecho(de, ate, totem, dividida) {
+    var horas = 0, anterior = de;
+    CURVA.forEach(function (trecho, i) {
+      var fim = Math.min(ate, trecho.ate);
+      if (fim > anterior) {
+        horas += (((fim - anterior) / 100) * CAPACIDADE) /
+          potenciaCiclo(i, trecho.kw, totem, dividida);
+        anterior = fim;
+      }
+    });
+    var fator = (!dividida && totem <= 30) ? 1.04 : 1.30;
+    return horas * 60 * fator;
+  }
+
   function calcularCarga() {
     var inicial = Math.max(0, Math.min(100, parseFloat($("carga-inicial").value) || 0));
     var alvo = Math.max(0, Math.min(100, parseFloat($("carga-alvo").value) || 0));
     var totem = Math.max(1, parseFloat($("carga-totem").value) || 1);
     var preco = Math.max(0, parseFloat($("carga-preco").value) || 0);
     var dividida = $("carga-dividida").checked;
-    var teto = dividida ? totem * 0.47 : totem;
 
-    var horas = 0, anterior = inicial;
-    CURVA.forEach(function (trecho) {
-      var fim = Math.min(alvo, trecho.ate);
-      if (fim > anterior) {
-        horas += (((fim - anterior) / 100) * CAPACIDADE) / Math.min(trecho.kw, teto);
-        anterior = fim;
-      }
-    });
-
-    var energia = Math.max(0, ((alvo - inicial) / 100) * CAPACIDADE);
-    var minutos = Math.round(horas * 60);
+    var minutos = Math.round(minutosTrecho(inicial, alvo, totem, dividida));
+    var energiaBateria = Math.max(0, ((alvo - inicial) / 100) * CAPACIDADE);
+    var energia = energiaBateria * 1.15; // kWh que o totem entrega
     var custo = energia * preco;
-    var km = energia * 7.5;
+    var km = energiaBateria * 7.5; // rende: energia na bateria, sem 1,15
+
+    // Linha de potência estimada: entrega efetiva limitada pela
+    // curva do carro na % inicial.
+    var efetiva = dividida ? totem * 0.47
+      : totem <= 30 ? totem * 0.86
+      : (totem >= 40 && totem <= 60) ? totem * 0.95
+      : totem;
+    var cicloInicial = CURVA[CURVA.length - 1].kw;
+    for (var i = 0; i < CURVA.length; i++) {
+      if (inicial < CURVA[i].ate) { cicloInicial = CURVA[i].kw; break; }
+    }
+    var potenciaEstimada = Math.round(Math.min(efetiva, cicloInicial));
+
+    var termina = new Date(Date.now() + minutos * 60000);
+    var horaTermina = String(termina.getHours()).padStart(2, "0") + ":" +
+      String(termina.getMinutes()).padStart(2, "0");
 
     $("carga-tempo").textContent = minutos >= 60
       ? Math.floor(minutos / 60) + "h" + String(minutos % 60).padStart(2, "0")
@@ -1128,6 +1162,22 @@
     $("carga-kwh").textContent = num(energia, 1) + " kWh";
     $("carga-custo").textContent = reais(custo);
     $("carga-custo-km").textContent = km > 0 ? reais(custo / km) + "/km" : "—";
+    $("carga-potencia").textContent =
+      "⚡ Potência estimada do totem: " + potenciaEstimada + " kW";
+    $("carga-termina").textContent = "Termina às " + horaTermina;
+    $("carga-rende").textContent = "Rende ≈ " + Math.round(km) + " km";
+
+    var aviso = $("carga-aviso-lento");
+    if (alvo > 85) {
+      var minutosLento = Math.round(
+        minutosTrecho(Math.max(85, inicial), alvo, totem, dividida));
+      aviso.hidden = false;
+      aviso.textContent = "⚠️ Trecho lento " + Math.max(85, inicial) +
+        "%→" + alvo + "%: ≈ " + minutosLento + " min desse tempo.";
+    } else {
+      aviso.hidden = true;
+      aviso.textContent = "";
+    }
   }
 
   ["carga-inicial", "carga-alvo", "carga-totem", "carga-preco", "carga-dividida"]

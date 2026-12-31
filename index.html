@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261228-diario1">
+<link rel="stylesheet" href="styles.css?v=20261230-carga1">
 </head>
 <body>
 <div id="tela-senha" class="tela-senha" hidden>
@@ -250,7 +250,10 @@
       <div class="cartao"><span class="rotulo">Custo total</span><strong class="despesa" id="carga-custo">—</strong></div>
       <div class="cartao"><span class="rotulo">Custo por km</span><strong class="despesa" id="carga-custo-km">—</strong></div>
     </div>
-    <p class="detalhe">Curva do carro: 66 kW até 66%, 44 kW até 85%, 27 kW até 95%, 13 kW até 100%. Carga dividida conta a sessão inteira a 47% da potência do totem.</p>
+    <p class="detalhe" id="carga-potencia">⚡ Potência estimada do totem: — kW</p>
+    <p class="detalhe"><span id="carga-termina">Termina às —</span> · <span id="carga-rende">Rende ≈ — km</span></p>
+    <p class="detalhe" id="carga-aviso-lento" hidden></p>
+    <p class="detalhe">Curva do carro: 66 kW até 66%, 44 kW até 85%, 27 kW até 95%, 13 kW até 100%. Mesma calibração da calculadora do AppSheet (energia ×1,15, tempo ×1,30). Carga dividida conta a sessão inteira a 47% da potência do totem.</p>
   </section>
   <!-- DIÁRIO (dias de janeiro/2027 vindos da planilha) -->
   <section id="tela-diario" class="tela">
@@ -359,8 +362,8 @@
   <button type="button" id="botao-mais" aria-haspopup="menu" aria-expanded="false">Mais</button>
 </nav>
 
-<script src="config.js?v=20261228-diario1"></script>
-<script src="data.js?v=20261228-diario1"></script>
-<script src="app.js?v=20261228-diario1"></script>
+<script src="config.js?v=20261230-carga1"></script>
+<script src="data.js?v=20261230-carga1"></script>
+<script src="app.js?v=20261230-carga1"></script>
 </body>
 </html>
