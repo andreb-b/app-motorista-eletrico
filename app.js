@@ -381,6 +381,7 @@
     var pct = meta > 0 ? Math.min(100, (bruto / meta) * 100) : 0;
     $("hoje-meta").textContent = reais(meta);
     $("hoje-barra").style.width = pct + "%";
+    $("hoje-pct").textContent = num(pct, 0) + "% da meta";
     if (bruto > 0) {
       $("hoje-progresso").textContent = reais(bruto) + " de " + reais(meta) +
         " (" + num(pct, 0) + "%)" +
@@ -395,10 +396,13 @@
     var base = baseDoDia();
     if (base.bateriaFinal !== null) {
       $("hoje-bateria").textContent = base.bateriaFinal + "%";
+      $("hoje-bateria-barra").style.width =
+        Math.max(0, Math.min(100, base.bateriaFinal)) + "%";
       $("hoje-bateria-detalhe").textContent = "É a bateria inicial de hoje" +
         (base.data ? " (fechamento de " + base.data.split("-").reverse().join("/") + ")" : "") + ".";
     } else {
       $("hoje-bateria").textContent = "—";
+      $("hoje-bateria-barra").style.width = "0";
       $("hoje-bateria-detalhe").textContent =
         "Ainda sem fechamento registrado. Registre a bateria final no fechamento de hoje.";
     }

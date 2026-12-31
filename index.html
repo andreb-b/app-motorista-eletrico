@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261230-cache1">
+<link rel="stylesheet" href="styles.css?v=20261230-hoje1">
 </head>
 <body>
 <div id="tela-senha" class="tela-senha" hidden>
@@ -39,27 +39,31 @@
   <section id="tela-hoje" class="tela ativa">
     <p class="rotulo-data" id="hoje-data">Carregando da planilha 2027…</p>
 
-    <div class="cartao destaque">
+    <div class="cartao hoje-hero">
       <span class="rotulo">Meta do dia · bruto</span>
-      <strong class="numero-grande" id="hoje-meta">—</strong>
-      <div class="barra-meta"><div id="hoje-barra"></div></div>
-      <span class="detalhe" id="hoje-progresso">Carregando…</span>
+      <div class="hoje-hero-linha">
+        <strong class="hoje-meta-grande" id="hoje-meta">—</strong>
+        <span class="hoje-pct-selo" id="hoje-pct">—</span>
+      </div>
+      <div class="barra-meta hoje-barra-meta"><div id="hoje-barra"></div></div>
+      <span class="detalhe hoje-progresso" id="hoje-progresso">Carregando…</span>
     </div>
 
-    <div class="grade">
-      <div class="cartao">
-        <span class="rotulo">Bateria · último fechamento</span>
+    <div class="hoje-grade">
+      <div class="cartao hoje-cartao">
+        <span class="rotulo">⚡ Bateria · último fechamento</span>
         <strong id="hoje-bateria">—</strong>
+        <div class="hoje-bateria-trilho" aria-hidden="true"><div id="hoje-bateria-barra"></div></div>
         <span class="detalhe" id="hoje-bateria-detalhe"></span>
       </div>
-      <div class="cartao">
+      <div class="cartao hoje-cartao">
         <span class="rotulo">Odômetro · último fechamento</span>
         <strong id="hoje-odo">—</strong>
         <span class="detalhe" id="hoje-odo-detalhe"></span>
       </div>
     </div>
 
-    <div class="cartao" id="cartao-eventos">
+    <div class="cartao hoje-eventos" id="cartao-eventos">
       <span class="rotulo" id="eventos-titulo">Eventos do dia</span>
       <div id="lista-eventos"><p class="detalhe">Carregando…</p></div>
       <div id="proximos-eventos" class="proximos-eventos" hidden>
@@ -385,8 +389,8 @@
   <button type="button" id="botao-mais" aria-haspopup="menu" aria-expanded="false">Mais</button>
 </nav>
 
-<script src="config.js?v=20261230-cache1"></script>
-<script src="data.js?v=20261230-cache1"></script>
-<script src="app.js?v=20261230-cache1"></script>
+<script src="config.js?v=20261230-hoje1"></script>
+<script src="data.js?v=20261230-hoje1"></script>
+<script src="app.js?v=20261230-hoje1"></script>
 </body>
 </html>

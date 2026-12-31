@@ -391,3 +391,95 @@ body.carregando .grade .cartao strong { animation: selo-pulso 1.2s ease-in-out i
   .carga-cartao-largo { grid-column: auto; }
   .carga-tempo-grande { font-size: 64px; }
 }
+
+/* ---------- Aba Hoje: layout premium (mesmo padrão da Carga) ---------- */
+#tela-hoje .rotulo-data { font-size: 15px; font-weight: 600; }
+.hoje-hero {
+  background: linear-gradient(145deg, #0f3a63, #0b2a4a 60%, #082038);
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(186, 230, 253, 0.15);
+  padding: 20px 18px 16px;
+  gap: 10px;
+}
+.hoje-hero-linha {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 10px;
+}
+.hoje-meta-grande {
+  font-size: 52px; font-weight: 800; line-height: 1;
+  color: var(--verde-claro); font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 24px rgba(34, 197, 94, 0.35);
+}
+.hoje-pct-selo {
+  background: rgba(34, 197, 94, 0.16); color: var(--verde-claro);
+  border: 1px solid rgba(74, 222, 128, 0.45); border-radius: 999px;
+  padding: 8px 14px; font-size: 15px; font-weight: 700; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.hoje-barra-meta {
+  height: 16px;
+  background: rgba(3, 15, 30, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(186, 230, 253, 0.25);
+}
+.hoje-barra-meta > div {
+  background: linear-gradient(90deg, #22c55e, #4ade80);
+  box-shadow: 0 0 14px rgba(34, 197, 94, 0.55);
+}
+.hoje-progresso { font-size: 15px; font-variant-numeric: tabular-nums; }
+body.carregando .hoje-meta-grande { animation: selo-pulso 1.2s ease-in-out infinite; }
+.hoje-grade { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.hoje-cartao {
+  background: linear-gradient(160deg, rgba(15, 58, 99, 0.9), rgba(11, 42, 74, 0.85));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  min-width: 0;
+}
+.hoje-cartao strong { font-size: 27px; font-variant-numeric: tabular-nums; }
+.hoje-cartao .detalhe { font-size: 13px; line-height: 1.4; }
+.hoje-bateria-trilho {
+  height: 10px; border-radius: 999px; overflow: hidden;
+  background: rgba(3, 15, 30, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(186, 230, 253, 0.25);
+}
+#hoje-bateria-barra {
+  height: 100%; width: 0; border-radius: 999px;
+  background: linear-gradient(90deg, #14b8a6, #4ade80);
+  transition: width 0.4s ease;
+}
+.hoje-eventos {
+  background: linear-gradient(160deg, rgba(15, 58, 99, 0.9), rgba(11, 42, 74, 0.85));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  gap: 8px;
+}
+.hoje-eventos .evento {
+  margin: 0; padding: 10px 12px; line-height: 1.45;
+  background: rgba(3, 15, 30, 0.35);
+  border-left: 3px solid var(--verde);
+  border-radius: 10px;
+}
+.hoje-eventos .proximos-eventos { margin-top: 6px; padding-top: 10px; }
+.hoje-eventos .proximos-eventos .evento {
+  border-left-color: rgba(125, 211, 252, 0.5);
+  background: rgba(3, 15, 30, 0.22);
+}
+#tela-hoje .botao-iniciar {
+  background: linear-gradient(160deg, #4ade80, #22c55e);
+  border-radius: 18px;
+  box-shadow: 0 10px 24px rgba(34, 197, 94, 0.35);
+}
+#tela-hoje .botao-iniciar:active { transform: scale(0.99); }
+#registro-dia, #resumo-ultimo-dia {
+  background: linear-gradient(160deg, rgba(15, 58, 99, 0.92), rgba(11, 42, 74, 0.88));
+  border-color: rgba(74, 222, 128, 0.3);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
+}
+#dia-cronometro {
+  font-size: 44px; color: var(--verde-claro);
+  text-shadow: 0 0 20px rgba(34, 197, 94, 0.3);
+}
+#tela-hoje .formulario input:focus,
+#tela-hoje .formulario select:focus {
+  outline: 2px solid rgba(74, 222, 128, 0.7); outline-offset: 1px;
+}
+@media (min-width: 760px) {
+  .hoje-meta-grande { font-size: 64px; }
+}
