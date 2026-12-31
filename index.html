@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261230-carga2">
+<link rel="stylesheet" href="styles.css?v=20261230-carga3">
 </head>
 <body>
 <div id="tela-senha" class="tela-senha" hidden>
@@ -235,10 +235,10 @@
   <section id="tela-carga" class="tela">
     <p class="rotulo-data">Calculadora de carga · Dolphin GS 44,9 kWh</p>
     <div class="cartao formulario">
-      <label>Bateria inicial (%) <input id="carga-inicial" type="number" min="0" max="100" value="23"></label>
-      <label>Bateria alvo (%) <input id="carga-alvo" type="number" min="0" max="100" value="100"></label>
-      <label>Potência do totem (kW) <input id="carga-totem" type="number" min="1" value="60"></label>
-      <label>Preço da energia (R$/kWh) <input id="carga-preco" type="number" min="0" step="0.01" value="1.59"></label>
+      <label>Bateria inicial (%) <input id="carga-inicial" type="number" min="0" max="100" placeholder="ex.: 44" autocomplete="off"></label>
+      <label>Bateria alvo (%) <input id="carga-alvo" type="number" min="0" max="100" placeholder="ex.: 100" autocomplete="off"></label>
+      <label>Potência do totem (kW) <input id="carga-totem" type="number" min="1" placeholder="ex.: 80" autocomplete="off"></label>
+      <label>Preço da energia (R$/kWh) <input id="carga-preco" type="number" min="0" step="0.01" placeholder="ex.: 1,59" autocomplete="off"></label>
       <label class="linha-toggle">
         <span>Carga dividida (outro carro no totem)</span>
         <input id="carga-dividida" type="checkbox">
@@ -250,6 +250,7 @@
         <strong class="carga-tempo-grande" id="carga-tempo">—</strong>
         <span class="carga-termina-selo" id="carga-termina">Termina às —</span>
       </div>
+      <p class="detalhe" id="carga-vazio">Informe bateria inicial, alvo e totem para calcular.</p>
       <div class="carga-barra" aria-hidden="true">
         <div class="carga-trecho trecho-66" style="width:66%"></div>
         <div class="carga-trecho trecho-44" style="width:19%"></div>
@@ -257,8 +258,8 @@
         <div class="carga-trecho trecho-13" style="width:5%"></div>
         <div class="carga-sombra" id="carga-sombra-inicio"></div>
         <div class="carga-sombra" id="carga-sombra-fim"></div>
-        <div class="carga-pino" id="carga-pino-inicial"><span id="carga-pino-inicial-txt">23%</span></div>
-        <div class="carga-pino pino-alvo" id="carga-pino-alvo"><span id="carga-pino-alvo-txt">100%</span></div>
+        <div class="carga-pino" id="carga-pino-inicial"><span id="carga-pino-inicial-txt">—</span></div>
+        <div class="carga-pino pino-alvo" id="carga-pino-alvo"><span id="carga-pino-alvo-txt">—</span></div>
       </div>
       <div class="carga-legenda">
         <span><i class="ponto trecho-66"></i>66 kW até 66%</span>
@@ -384,8 +385,8 @@
   <button type="button" id="botao-mais" aria-haspopup="menu" aria-expanded="false">Mais</button>
 </nav>
 
-<script src="config.js?v=20261230-carga2"></script>
-<script src="data.js?v=20261230-carga2"></script>
-<script src="app.js?v=20261230-carga2"></script>
+<script src="config.js?v=20261230-carga3"></script>
+<script src="data.js?v=20261230-carga3"></script>
+<script src="app.js?v=20261230-carga3"></script>
 </body>
 </html>

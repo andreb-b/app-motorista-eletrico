@@ -1128,16 +1128,45 @@
   }
 
   function calcularCarga() {
-    var inicial = Math.max(0, Math.min(100, parseFloat($("carga-inicial").value) || 0));
-    var alvo = Math.max(0, Math.min(100, parseFloat($("carga-alvo").value) || 0));
-    var totem = Math.max(1, parseFloat($("carga-totem").value) || 1);
-    var preco = Math.max(0, parseFloat($("carga-preco").value) || 0);
+    // Campos abrem vazios (pedido dele 30/12): só calcula com
+    // inicial, alvo e totem preenchidos; preço é opcional e sem
+    // ele os custos ficam "—". Nada da carga é persistido.
+    var brutoInicial = $("carga-inicial").value.trim();
+    var brutoAlvo = $("carga-alvo").value.trim();
+    var brutoTotem = $("carga-totem").value.trim();
+    var brutoPreco = $("carga-preco").value.trim().replace(",", ".");
     var dividida = $("carga-dividida").checked;
+
+    if (!brutoInicial || !brutoAlvo || !brutoTotem ||
+        isNaN(parseFloat(brutoInicial)) || isNaN(parseFloat(brutoAlvo)) ||
+        isNaN(parseFloat(brutoTotem)) || parseFloat(brutoTotem) <= 0) {
+      $("carga-vazio").hidden = false;
+      $("carga-tempo").textContent = "—";
+      $("carga-termina").textContent = "Termina às —";
+      $("carga-potencia").textContent = "— kW";
+      $("carga-kwh").textContent = "—";
+      $("carga-custo").textContent = "—";
+      $("carga-custo-km").textContent = "—";
+      $("carga-rende").textContent = "≈ — km";
+      $("carga-sombra-inicio").style.width = "100%";
+      $("carga-sombra-fim").style.width = "0%";
+      $("carga-pino-inicial-txt").textContent = "—";
+      $("carga-pino-alvo-txt").textContent = "—";
+      $("carga-aviso-lento").hidden = true;
+      return;
+    }
+    $("carga-vazio").hidden = true;
+
+    var inicial = Math.max(0, Math.min(100, parseFloat(brutoInicial)));
+    var alvo = Math.max(0, Math.min(100, parseFloat(brutoAlvo)));
+    var totem = Math.max(1, parseFloat(brutoTotem));
+    var preco = brutoPreco && !isNaN(parseFloat(brutoPreco))
+      ? Math.max(0, parseFloat(brutoPreco)) : null;
 
     var minutos = Math.round(minutosTrecho(inicial, alvo, totem, dividida));
     var energiaBateria = Math.max(0, ((alvo - inicial) / 100) * CAPACIDADE);
     var energia = energiaBateria * 1.15; // kWh que o totem entrega
-    var custo = energia * preco;
+    var custo = preco === null ? null : energia * preco;
     var km = energiaBateria * 7.5; // rende: energia na bateria, sem 1,15
 
     // Linha de potência estimada: entrega efetiva limitada pela
@@ -1160,8 +1189,9 @@
       ? Math.floor(minutos / 60) + "h" + String(minutos % 60).padStart(2, "0")
       : minutos + " min";
     $("carga-kwh").textContent = num(energia, 1) + " kWh";
-    $("carga-custo").textContent = reais(custo);
-    $("carga-custo-km").textContent = km > 0 ? reais(custo / km) + "/km" : "—";
+    $("carga-custo").textContent = custo === null ? "—" : reais(custo);
+    $("carga-custo-km").textContent =
+      custo !== null && km > 0 ? reais(custo / km) + "/km" : "—";
     $("carga-potencia").textContent = potenciaEstimada + " kW";
     $("carga-termina").textContent = "Termina às " + horaTermina;
     $("carga-rende").textContent = "≈ " + Math.round(km) + " km";
