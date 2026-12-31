@@ -391,9 +391,13 @@
         climaTarde: dados.climaTarde,
         climaNoite: dados.climaNoite
       };
-      if (!(corpo.horasTrabalhada > 0)) {
+      // Dia sem trabalho grava horas zeradas de propósito (só
+      // odômetro/bateria, pra continuidade); dia trabalhado continua
+      // exigindo tempo online maior que zero.
+      if (!dados.naoTrabalhou && !(corpo.horasTrabalhada > 0)) {
         return Promise.reject(new Error("tempo online inválido (zero) — confira o campo"));
       }
+      if (dados.naoTrabalhou) corpo.horasTrabalhada = 0;
       if (corpo.bateriaFinalPct === null || corpo.bateriaFinalPct < 0 ||
           corpo.bateriaFinalPct > 100) {
         return Promise.reject(new Error("bateria final inválida — informe entre 0 e 100"));
@@ -565,7 +569,8 @@
         ? custoTotalEnergia / km : null;
 
       var resultado = {
-        horas: horas,
+        naoTrabalhou: reg.naoTrabalhou === true,
+        horas: reg.naoTrabalhou === true ? 0 : horas,
         horasOnline: horasOnline,
         msOnline: horasOnline !== null ? horasOnline * 3600000 : null,
         horasTurnos: horasTurnos,
@@ -620,7 +625,10 @@
   // o Turno 2 OU fechar o dia; iniciando o Turno 2, o fechamento some
   // de novo até encerrar o Turno 2 e clicar "Fechar o dia".
   function etapaDoDia(reg) {
-    if (!reg || !reg.turno1Inicio) return "sem-registro";
+    if (!reg) return "sem-registro";
+    // Dia sem trabalho: sem turnos, direto no fechamento simplificado.
+    if (reg.naoTrabalhou) return "fechamento";
+    if (!reg.turno1Inicio) return "sem-registro";
     var podeFechar = (!!reg.turno1Fim && !reg.turno2Inicio) ||
       (!!reg.turno2Inicio && !!reg.turno2Fim);
     if (reg.fechamentoAberto && podeFechar) return "fechamento";
@@ -639,10 +647,10 @@
         etapa: etapa,
         // Turno 2: opção (desabilitada com o Turno 1 aberto) some quando
         // ele já iniciou ou quando ele escolheu fechar o dia — é OU.
-        turno2Opcao: !reg.turno2Inicio && !fechamento,
+        turno2Opcao: !reg.naoTrabalhou && !reg.turno2Inicio && !fechamento,
         turno2InicioHabilitado: etapa === "opcoes" && !reg.turno2Inicio,
-        turno2Campos: !!reg.turno2Inicio,
-        botaoT1Fim: !reg.turno1Fim,
+        turno2Campos: !reg.naoTrabalhou && !!reg.turno2Inicio,
+        botaoT1Fim: !reg.naoTrabalhou && !reg.turno1Fim,
         botaoT2Fim: !!reg.turno2Inicio && !reg.turno2Fim,
         // Fechamento: botão-opção só com o turno vigente encerrado;
         // campos/calculado/confirmação só depois de clicar nele.
@@ -650,7 +658,8 @@
         fechamentoCampos: fechamento,
         calculado: fechamento,
         confirmarFechamento: fechamento,
-        voltarDoFechamento: fechamento
+        voltarDoFechamento: fechamento && !reg.naoTrabalhou,
+        naoTrabalhou: reg.naoTrabalhou === true
       };
     }
   };

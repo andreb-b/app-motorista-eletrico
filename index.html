@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261230-tempo1">
+<link rel="stylesheet" href="styles.css?v=20261230-data1">
 </head>
 <body>
 <div id="tela-senha" class="tela-senha" hidden>
@@ -68,16 +68,23 @@
       </div>
     </div>
 
+    <div class="cartao formulario linha-data-registro">
+      <label>Data do registro <input id="dia-data-registro" type="date"></label>
+      <p class="detalhe">Vem com hoje; troque para um dia passado se esqueceu de registrar. É essa data que vai pra planilha.</p>
+    </div>
+
     <button id="botao-iniciar" class="botao-iniciar" type="button">▶ Iniciar trabalho</button>
     <p class="detalhe centro" id="iniciar-detalhe">Ao iniciar, abre o registro do dia igual ao AppSheet: você só informa o odômetro final no fechamento.</p>
+    <button id="botao-nao-trabalhei" class="botao-nao-trabalhei" type="button">Não trabalhei neste dia</button>
+    <p class="detalhe centro" id="nao-trabalhei-detalhe">Usou o carro sem trabalhar? Registre só odômetro e bateria finais, pra não quebrar a continuidade na planilha.</p>
 
     <!-- REGISTRO DO DIA (esquema AppSheet) -->
     <div class="cartao formulario" id="registro-dia" hidden>
-      <span class="rotulo">Registro do dia</span>
+      <span class="rotulo" id="registro-titulo">Registro do dia</span>
       <strong class="numero-grande" id="dia-cronometro">00:00:00</strong>
       <span class="detalhe" id="dia-cronometro-detalhe"></span>
 
-      <div class="bloco-turno">
+      <div class="bloco-turno" id="bloco-turno1">
         <span class="rotulo">Turno 1</span>
         <label>Início <input id="t1-inicio" type="time" step="1"></label>
         <label>Fim <input id="t1-fim" type="time" step="1"></label>
@@ -112,13 +119,13 @@
         <span class="rotulo">Fechamento do dia</span>
         <label>Odômetro final (km) <input id="dia-odo-final" type="number" min="0" step="1" inputmode="numeric" placeholder="painel"></label>
         <label>Bateria final (%) <input id="dia-bateria-final" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="%"></label>
-        <label>Ganhos Uber (R$) <input id="dia-ganhos-uber" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></label>
-        <label>Ganhos 99 (R$) <input id="dia-ganhos-99" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></label>
-        <label>Bônus de missão (R$) <input id="dia-bonus-missao" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" value="0"></label>
-        <label>Corridas <input id="dia-corridas" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label>
-        <label>Tempo online (app da Uber) <input id="dia-tempo-online" type="text" inputmode="numeric" autocomplete="off" placeholder="ex.: 10, 10:30 ou 10,5"></label>
-        <p class="detalhe">Aceita 10, 10:30, 10h30 ou 10,5, como aparece no app da Uber. Já vem preenchido com a duração dos turnos; é só corrigir se o tempo online foi outro. É esse tempo que vale pro R$/hora.</p>
-        <div class="campo-clima">
+        <label class="campo-so-trabalho">Ganhos Uber (R$) <input id="dia-ganhos-uber" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></label>
+        <label class="campo-so-trabalho">Ganhos 99 (R$) <input id="dia-ganhos-99" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></label>
+        <label class="campo-so-trabalho">Bônus de missão (R$) <input id="dia-bonus-missao" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" value="0"></label>
+        <label class="campo-so-trabalho">Corridas <input id="dia-corridas" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label>
+        <label class="campo-so-trabalho">Tempo online (app da Uber) <input id="dia-tempo-online" type="text" inputmode="numeric" autocomplete="off" placeholder="ex.: 10, 10:30 ou 10,5"></label>
+        <p class="detalhe campo-so-trabalho">Aceita 10, 10:30, 10h30 ou 10,5, como aparece no app da Uber. Já vem preenchido com a duração dos turnos; é só corrigir se o tempo online foi outro. É esse tempo que vale pro R$/hora.</p>
+        <div class="campo-clima campo-so-trabalho">
           <span>Clima da tarde</span>
           <div class="botoes-clima" id="clima-tarde" role="group" aria-label="Clima da tarde">
             <button type="button" data-clima="Sol" aria-pressed="false">Sol</button>
@@ -127,7 +134,7 @@
             <button type="button" data-clima="Temporal" aria-pressed="false">Temporal</button>
           </div>
         </div>
-        <div class="campo-clima">
+        <div class="campo-clima campo-so-trabalho">
           <span>Clima da noite</span>
           <div class="botoes-clima" id="clima-noite" role="group" aria-label="Clima da noite">
             <button type="button" data-clima="Sol" aria-pressed="false">Sol</button>
@@ -139,13 +146,13 @@
         <!-- Sem campo geral de preço: preço só nos campos de cada
              recarga. Não carregou = cálculo/POST usam escondido o
              último preço registrado. -->
-        <label>Carregou hoje?
+        <label class="campo-so-trabalho">Carregou hoje?
           <select id="dia-carregou-hoje">
             <option value="nao" selected>Não</option>
             <option value="sim">Sim</option>
           </select>
         </label>
-        <div id="bloco-recargas" hidden>
+        <div id="bloco-recargas" class="campo-so-trabalho" hidden>
           <label>Quantas recargas?
             <select id="dia-qtd-recargas">
               <option value="1" selected>1</option>
@@ -385,8 +392,8 @@
   <button type="button" id="botao-mais" aria-haspopup="menu" aria-expanded="false">Mais</button>
 </nav>
 
-<script src="config.js?v=20261230-tempo1"></script>
-<script src="data.js?v=20261230-tempo1"></script>
-<script src="app.js?v=20261230-tempo1"></script>
+<script src="config.js?v=20261230-data1"></script>
+<script src="data.js?v=20261230-data1"></script>
+<script src="app.js?v=20261230-data1"></script>
 </body>
 </html>

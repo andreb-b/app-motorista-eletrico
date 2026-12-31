@@ -476,3 +476,18 @@ body.carregando .hoje-meta-grande { animation: selo-pulso 1.2s ease-in-out infin
 @media (min-width: 760px) {
   .hoje-meta-grande { font-size: 64px; }
 }
+
+/* Data do registro (editável, aceita dia passado) + dia sem trabalho */
+.linha-data-registro { padding: 10px 16px; }
+.linha-data-registro .detalhe { margin: 2px 0 4px; }
+.formulario input[type="date"] {
+  font-family: inherit; font-size: 18px; font-weight: 600; width: 170px;
+  padding: 10px; border-radius: 10px; color-scheme: dark;
+  border: 1px solid rgba(125,211,252,.4); background: var(--azul); color: var(--texto);
+}
+.botao-nao-trabalhei {
+  font-family: inherit; font-size: 15px; font-weight: 600;
+  padding: 12px; border-radius: 12px; cursor: pointer; width: 100%;
+  background: none; color: var(--texto-suave);
+  border: 1px dashed rgba(125,211,252,.45); margin-top: 4px;
+}
