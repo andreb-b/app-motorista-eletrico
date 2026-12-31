@@ -1032,7 +1032,16 @@
     el.innerHTML = L.join("");
   }
 
-  window.DataLayer.carregar().then(function (d) {
+  function seloFonte(texto, classe) {
+    var selo = $("selo-fonte");
+    if (!selo) return;
+    selo.textContent = texto;
+    selo.className = "selo " + classe;
+  }
+
+  // Pinta todas as telas com um conjunto de dados (do cache local ou
+  // fresco da planilha — o caminho é o mesmo).
+  function renderDados(d) {
     dadosPlanilha = d;
     var metas = d.metas;
     $("meta-diaria").textContent = reais(metas.metaDiaria);
@@ -1071,9 +1080,39 @@
     var reg = lerDia();
     atualizarProgressoMeta(reg ? (reg.ganhosUber || 0) + (reg.ganhos99 || 0) +
       (reg.bonusMissao || 0) : 0);
+  }
+
+  // Abertura: cache local pinta NA HORA (selo "atualizando…") e a
+  // busca fresca — uma só, compartilhada entre as abas — substitui
+  // quando chegar. Sem cache, loading até a planilha responder.
+  var cacheLocal = window.DataLayer.cacheLocal();
+  if (cacheLocal) {
+    renderDados(cacheLocal.dados);
+    seloFonte("atualizando…", "selo-atualizando");
+  } else {
+    document.body.classList.add("carregando");
+    seloFonte("carregando…", "selo-atualizando");
+  }
+  window.DataLayer.carregar().then(function (d) {
+    document.body.classList.remove("carregando");
+    renderDados(d);
+    seloFonte("planilha 2027 ao vivo", "selo-vivo");
   }).catch(function (e) {
+    document.body.classList.remove("carregando");
     var aviso = $("aviso-erro");
+    if (cacheLocal) {
+      // Sem rede mas com cache: mantém os dados na tela, aviso discreto.
+      seloFonte("sem conexão · dados salvos", "selo-offline");
+      aviso.hidden = false;
+      aviso.className = "aviso-erro aviso-discreto";
+      aviso.textContent = "Sem conexão com a planilha agora — mostrando " +
+        "os últimos dados salvos neste aparelho. Recarregue quando a " +
+        "internet voltar pra atualizar.";
+      return;
+    }
+    seloFonte("sem conexão", "selo-offline");
     aviso.hidden = false;
+    aviso.className = "aviso-erro";
     aviso.textContent = "Não consegui ler a planilha 2027 agora (" + e.message +
       "). Confira a internet e recarregue. Nenhum número de exemplo é mostrado no lugar. " +
       "O registro do dia continua neste aparelho; a gravação do " +

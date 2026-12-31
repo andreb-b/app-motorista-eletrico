@@ -6,6 +6,11 @@
 
   var cache = null;
   var CHAVE_SENHA = "senhaAppMotoristaEletrico";
+  // Última resposta já processada (só os dados que as telas exibem:
+  // metas, janeiro, eventos, base) pra abrir na hora enquanto a
+  // planilha responde em segundo plano (~6s do Apps Script).
+  // Nunca guarda senha nem a resposta bruta da API.
+  var CHAVE_CACHE_LOCAL = "cacheDadosMotoristaEletricoV1";
   var senhaSessao = null;
   var pedidoSenha = null;
 
@@ -20,9 +25,42 @@
       else localStorage.removeItem(CHAVE_SENHA);
     } catch (e) { /* segue só nesta sessão */ }
   }
+  function apagarCacheLocal() {
+    try { localStorage.removeItem(CHAVE_CACHE_LOCAL); } catch (e) {}
+  }
+  function salvarCacheLocal(dados) {
+    try {
+      localStorage.setItem(CHAVE_CACHE_LOCAL, JSON.stringify({
+        salvoEm: Date.now(),
+        dia: new Date().toLocaleDateString("en-CA"),
+        dados: dados
+      }));
+    } catch (e) { /* sem espaço/sem permissão: segue sem cache */ }
+  }
+  // Devolve {dados, salvoEm} ou null. Valida o formato (cache de
+  // versão antiga/corrompido é descartado) e não deixa dado de ontem
+  // fingir ser de hoje: "hoje" zera e eventos passados saem.
+  function lerCacheLocal() {
+    var bruto;
+    try { bruto = JSON.parse(localStorage.getItem(CHAVE_CACHE_LOCAL)); }
+    catch (e) { return null; }
+    var d = bruto && bruto.dados;
+    if (!d || !d.metas || !d.janeiro || !Array.isArray(d.eventos) ||
+        !Array.isArray(d.janeiro.dias)) {
+      apagarCacheLocal();
+      return null;
+    }
+    var hojeISO = new Date().toLocaleDateString("en-CA");
+    if (bruto.dia !== hojeISO) d.hoje = null;
+    d.eventos = d.eventos.filter(function (e) {
+      return e && e.Data >= hojeISO;
+    });
+    return { dados: d, salvoEm: bruto.salvoEm || null };
+  }
   function esquecerSenha() {
     senhaSessao = null;
     cache = null;
+    apagarCacheLocal(); // sair/trocar senha não mostra dado de antes
     try { localStorage.removeItem(CHAVE_SENHA); } catch (e) {}
   }
   function pedirSenha(mensagem) {
@@ -68,6 +106,10 @@
     return e;
   }
 
+  // Uma busca só por sessão, compartilhada entre todas as abas:
+  // quem chamar carregar() de novo recebe a mesma promessa, sem
+  // bater no Apps Script outra vez. Só refaz após fechar o dia
+  // (cache = null no fecharDia) ou invalidarCache().
   function buscar() {
     if (cache) return cache;
     var url = window.APP_CONFIG.ENDPOINT;
@@ -262,7 +304,7 @@
         var linhaHoje = null;
         linhas.forEach(function (l) { if (l[1] === hojeISO) linhaHoje = l; });
 
-        return {
+        var resultado = {
           metas: metas,
           janeiro: {
             bruto: brutoMes,
@@ -284,8 +326,14 @@
           eventos: (r.eventos || []).filter(function (e) { return e && e.Data >= hojeISO; })
             .sort(function (a, b) { return a.Data < b.Data ? -1 : 1; })
         };
+        salvarCacheLocal(resultado);
+        return resultado;
       });
     },
+
+    // Últimos dados exibidos, salvos neste aparelho (ou null).
+    // A tela mostra isso na hora e busca o fresco com carregar().
+    cacheLocal: function () { return lerCacheLocal(); },
 
     // Grava o fechamento do dia no Respostas_App da planilha 2027 via
     // Apps Script. text/plain evita o preflight CORS (o corpo continua
@@ -369,7 +417,7 @@
       esquecerSenha();
       return pedirSenha("Digite a nova senha do app.");
     },
-    invalidarCache: function () { cache = null; }
+    invalidarCache: function () { cache = null; apagarCacheLocal(); }
   };
 
   // Cálculo do dia (mesma lógica do registro AppSheet): odômetro inicial e

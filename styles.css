@@ -208,6 +208,17 @@ footer {
 }
 
 .selo-vivo { background: var(--verde); color: #052e16; }
+/* Cache local na tela, buscando o fresco em segundo plano */
+.selo-atualizando { background: #f59e0b; color: #111827; animation: selo-pulso 1.2s ease-in-out infinite; }
+.selo-offline { background: #475569; color: #e2e8f0; }
+@keyframes selo-pulso { 50% { opacity: 0.55; } }
+/* Sem cache ainda: números pulsando até a planilha responder */
+body.carregando .numero-grande,
+body.carregando .grade .cartao strong { animation: selo-pulso 1.2s ease-in-out infinite; }
+.aviso-discreto {
+  background: rgba(245, 158, 11, 0.14); color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.45); font-size: 14px;
+}
 .aviso-erro {
   background: #7f1d1d; color: #fecaca; border: 1px solid #fca5a5;
   border-radius: 16px; padding: 16px; font-size: 15px; margin-bottom: 12px;
