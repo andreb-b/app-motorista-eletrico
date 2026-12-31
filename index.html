@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261230-carga1">
+<link rel="stylesheet" href="styles.css?v=20261230-carga2">
 </head>
 <body>
 <div id="tela-senha" class="tela-senha" hidden>
@@ -244,16 +244,38 @@
         <input id="carga-dividida" type="checkbox">
       </label>
     </div>
-    <div class="grade">
-      <div class="cartao"><span class="rotulo">Tempo estimado</span><strong id="carga-tempo">—</strong></div>
-      <div class="cartao"><span class="rotulo">Energia</span><strong id="carga-kwh">—</strong></div>
-      <div class="cartao"><span class="rotulo">Custo total</span><strong class="despesa" id="carga-custo">—</strong></div>
-      <div class="cartao"><span class="rotulo">Custo por km</span><strong class="despesa" id="carga-custo-km">—</strong></div>
+    <div class="cartao carga-hero">
+      <span class="rotulo">Tempo estimado de carga</span>
+      <div class="carga-hero-linha">
+        <strong class="carga-tempo-grande" id="carga-tempo">—</strong>
+        <span class="carga-termina-selo" id="carga-termina">Termina às —</span>
+      </div>
+      <div class="carga-barra" aria-hidden="true">
+        <div class="carga-trecho trecho-66" style="width:66%"></div>
+        <div class="carga-trecho trecho-44" style="width:19%"></div>
+        <div class="carga-trecho trecho-27" style="width:10%"></div>
+        <div class="carga-trecho trecho-13" style="width:5%"></div>
+        <div class="carga-sombra" id="carga-sombra-inicio"></div>
+        <div class="carga-sombra" id="carga-sombra-fim"></div>
+        <div class="carga-pino" id="carga-pino-inicial"><span id="carga-pino-inicial-txt">23%</span></div>
+        <div class="carga-pino pino-alvo" id="carga-pino-alvo"><span id="carga-pino-alvo-txt">100%</span></div>
+      </div>
+      <div class="carga-legenda">
+        <span><i class="ponto trecho-66"></i>66 kW até 66%</span>
+        <span><i class="ponto trecho-44"></i>44 kW até 85%</span>
+        <span><i class="ponto trecho-27"></i>27 kW até 95%</span>
+        <span><i class="ponto trecho-13"></i>13 kW até 100%</span>
+      </div>
     </div>
-    <p class="detalhe" id="carga-potencia">⚡ Potência estimada do totem: — kW</p>
-    <p class="detalhe"><span id="carga-termina">Termina às —</span> · <span id="carga-rende">Rende ≈ — km</span></p>
-    <p class="detalhe" id="carga-aviso-lento" hidden></p>
-    <p class="detalhe">Curva do carro: 66 kW até 66%, 44 kW até 85%, 27 kW até 95%, 13 kW até 100%. Mesma calibração da calculadora do AppSheet (energia ×1,15, tempo ×1,30). Carga dividida conta a sessão inteira a 47% da potência do totem.</p>
+    <div class="carga-grade">
+      <div class="cartao carga-cartao"><span class="rotulo">⚡ Potência estimada</span><strong id="carga-potencia">— kW</strong><span class="carga-sub">entrega do totem</span></div>
+      <div class="cartao carga-cartao"><span class="rotulo">Energia</span><strong id="carga-kwh">—</strong><span class="carga-sub">kWh do totem</span></div>
+      <div class="cartao carga-cartao"><span class="rotulo">Custo total</span><strong class="despesa" id="carga-custo">—</strong><span class="carga-sub">desta carga</span></div>
+      <div class="cartao carga-cartao"><span class="rotulo">Custo por km</span><strong class="despesa" id="carga-custo-km">—</strong><span class="carga-sub">só energia</span></div>
+      <div class="cartao carga-cartao carga-cartao-largo"><span class="rotulo">Rende</span><strong class="lucro" id="carga-rende">≈ — km</strong><span class="carga-sub">autonomia ganha nesta carga</span></div>
+    </div>
+    <p class="carga-aviso" id="carga-aviso-lento" hidden></p>
+    <p class="detalhe carga-nota">Mesma calibração da calculadora do AppSheet (energia ×1,15, tempo ×1,30). Carga dividida conta a sessão inteira a 47% da potência do totem.</p>
   </section>
   <!-- DIÁRIO (dias de janeiro/2027 vindos da planilha) -->
   <section id="tela-diario" class="tela">
@@ -362,8 +384,8 @@
   <button type="button" id="botao-mais" aria-haspopup="menu" aria-expanded="false">Mais</button>
 </nav>
 
-<script src="config.js?v=20261230-carga1"></script>
-<script src="data.js?v=20261230-carga1"></script>
-<script src="app.js?v=20261230-carga1"></script>
+<script src="config.js?v=20261230-carga2"></script>
+<script src="data.js?v=20261230-carga2"></script>
+<script src="app.js?v=20261230-carga2"></script>
 </body>
 </html>

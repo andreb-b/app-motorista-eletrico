@@ -1162,10 +1162,18 @@
     $("carga-kwh").textContent = num(energia, 1) + " kWh";
     $("carga-custo").textContent = reais(custo);
     $("carga-custo-km").textContent = km > 0 ? reais(custo / km) + "/km" : "—";
-    $("carga-potencia").textContent =
-      "⚡ Potência estimada do totem: " + potenciaEstimada + " kW";
+    $("carga-potencia").textContent = potenciaEstimada + " kW";
     $("carga-termina").textContent = "Termina às " + horaTermina;
-    $("carga-rende").textContent = "Rende ≈ " + Math.round(km) + " km";
+    $("carga-rende").textContent = "≈ " + Math.round(km) + " km";
+
+    // Barra visual inicial→alvo sobre os trechos da curva:
+    // sombra fora do intervalo e pinos nas duas pontas.
+    $("carga-sombra-inicio").style.width = inicial + "%";
+    $("carga-sombra-fim").style.width = (100 - alvo) + "%";
+    $("carga-pino-inicial").style.left = inicial + "%";
+    $("carga-pino-alvo").style.left = alvo + "%";
+    $("carga-pino-inicial-txt").textContent = Math.round(inicial) + "%";
+    $("carga-pino-alvo-txt").textContent = Math.round(alvo) + "%";
 
     var aviso = $("carga-aviso-lento");
     if (alvo > 85) {
