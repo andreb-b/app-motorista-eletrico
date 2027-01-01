@@ -452,8 +452,10 @@
     var metaHoras = dadosPlanilha && dadosPlanilha.metas.metaHorasDia > 0
       ? dadosPlanilha.metas.metaHorasDia : 10;
     var ms = 0;
+    var regPrevisao = null;
     if (c) {
       var reg = lerDia();
+      regPrevisao = reg;
       ms = reg && reg.tempoOnlineManual && c.msOnline !== null
         ? c.msOnline : c.msTrabalhado;
     } else {
@@ -482,6 +484,33 @@
         formatarHorasMeta(ms) + " trabalhadas hoje"
       : formatarHorasMeta(ms) + " de " + metaTexto +
         " · faltam " + formatarHorasMeta(metaMs - ms);
+    // Previsão de término = agora + tempo que falta pra meta. Com o
+    // turno aberto ela fica fixa (o que falta diminui junto com o
+    // relógio); entre turnos, a pausa empurra o término minuto a
+    // minuto — por isso "se voltar agora". O tick de 1s recalcula.
+    var previsao = $("hoje-tempo-previsao");
+    var etapaPrevisao = regPrevisao && window.EtapasDia
+      ? window.EtapasDia.etapa(regPrevisao) : null;
+    var turnoAberto = etapaPrevisao === "turno1-aberto" ||
+      etapaPrevisao === "turno2-aberto";
+    var entreTurnos = etapaPrevisao === "opcoes" &&
+      !regPrevisao.turno2Inicio;
+    if (ms < metaMs && (turnoAberto || entreTurnos)) {
+      var agora = new Date();
+      var termina = new Date(agora.getTime() + (metaMs - ms));
+      var horaTermino = String(termina.getHours()).padStart(2, "0") +
+        ":" + String(termina.getMinutes()).padStart(2, "0");
+      if (termina.getDate() !== agora.getDate() ||
+          termina.getMonth() !== agora.getMonth()) {
+        horaTermino += " (amanhã)";
+      }
+      previsao.textContent = "🏁 " + (turnoAberto
+        ? "Termina às " : "Se voltar agora, termina às ") + horaTermino;
+      previsao.hidden = false;
+    } else {
+      previsao.textContent = "";
+      previsao.hidden = true;
+    }
   }
 
   function mostrarResumoDia(dia) {
