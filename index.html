@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261231-folga1">
+<link rel="stylesheet" href="styles.css?v=20270101-abas1">
 </head>
 <body>
 <div id="tela-senha" class="tela-senha" hidden>
@@ -238,9 +238,9 @@
     <p class="detalhe">Meta diária e mensal são o bruto necessário para cobrir custos do carro, despesas pessoais e o lucro desejado. Verde é lucro, vermelho claro é despesa.</p>
   </section>
 
-  <!-- CARGA -->
+  <!-- CALCULADORA DE RECARGA -->
   <section id="tela-carga" class="tela">
-    <p class="rotulo-data">Calculadora de carga · Dolphin GS 44,9 kWh</p>
+    <p class="rotulo-data">Calculadora de recarga · Dolphin GS 44,9 kWh</p>
     <div class="cartao formulario">
       <label>Bateria inicial (%) <input id="carga-inicial" type="number" min="0" max="100" placeholder="ex.: 44" autocomplete="off"></label>
       <label>Bateria alvo (%) <input id="carga-alvo" type="number" min="0" max="100" placeholder="ex.: 100" autocomplete="off"></label>
@@ -252,7 +252,7 @@
       </label>
     </div>
     <div class="cartao carga-hero">
-      <span class="rotulo">Tempo estimado de carga</span>
+      <span class="rotulo">Tempo estimado da recarga</span>
       <div class="carga-hero-linha">
         <strong class="carga-tempo-grande" id="carga-tempo">—</strong>
         <span class="carga-termina-selo" id="carga-termina">Termina às —</span>
@@ -278,9 +278,9 @@
     <div class="carga-grade">
       <div class="cartao carga-cartao"><span class="rotulo">⚡ Potência estimada</span><strong id="carga-potencia">— kW</strong><span class="carga-sub">entrega do totem</span></div>
       <div class="cartao carga-cartao"><span class="rotulo">Energia</span><strong id="carga-kwh">—</strong><span class="carga-sub">kWh do totem</span></div>
-      <div class="cartao carga-cartao"><span class="rotulo">Custo total</span><strong class="despesa" id="carga-custo">—</strong><span class="carga-sub">desta carga</span></div>
+      <div class="cartao carga-cartao"><span class="rotulo">Custo total</span><strong class="despesa" id="carga-custo">—</strong><span class="carga-sub">desta recarga</span></div>
       <div class="cartao carga-cartao"><span class="rotulo">Custo por km</span><strong class="despesa" id="carga-custo-km">—</strong><span class="carga-sub">só energia</span></div>
-      <div class="cartao carga-cartao carga-cartao-largo"><span class="rotulo">Rende</span><strong class="lucro" id="carga-rende">≈ — km</strong><span class="carga-sub">autonomia ganha nesta carga</span></div>
+      <div class="cartao carga-cartao carga-cartao-largo"><span class="rotulo">Rende</span><strong class="lucro" id="carga-rende">≈ — km</strong><span class="carga-sub">autonomia ganha nesta recarga</span></div>
     </div>
     <p class="carga-aviso" id="carga-aviso-lento" hidden></p>
     <p class="detalhe carga-nota">Mesma calibração da calculadora do AppSheet (energia ×1,15, tempo ×1,30). Carga dividida conta a sessão inteira a 47% da potência do totem.</p>
@@ -369,6 +369,8 @@
 </footer>
 
 <div id="menu-mais" class="menu-mais" hidden role="menu" aria-label="Outras telas">
+  <button type="button" data-tela="mes" role="menuitem">Mês</button>
+  <button type="button" data-tela="metas" role="menuitem">Metas</button>
   <button type="button" data-tela="diario" role="menuitem">Diário</button>
   <button type="button" data-tela="ranking" role="menuitem">Ranking</button>
   <button type="button" data-tela="jornada" role="menuitem">Jornada</button>
@@ -384,16 +386,14 @@
 
 <nav class="abas" aria-label="Telas">
   <button type="button" data-tela="hoje" class="ativa">Hoje</button>
-  <button type="button" data-tela="performance" aria-label="Performance">Perf.</button>
-  <button type="button" data-tela="inteligencia" aria-label="Inteligência">Intel.</button>
-  <button type="button" data-tela="mes">Mês</button>
-  <button type="button" data-tela="metas">Metas</button>
-  <button type="button" data-tela="carga">Carga</button>
+  <button type="button" data-tela="performance">Performance</button>
+  <button type="button" data-tela="inteligencia">Inteligência</button>
+  <button type="button" data-tela="carga">Calculadora</button>
   <button type="button" id="botao-mais" aria-haspopup="menu" aria-expanded="false">Mais</button>
 </nav>
 
-<script src="config.js?v=20261231-folga1"></script>
-<script src="data.js?v=20261231-folga1"></script>
-<script src="app.js?v=20261231-folga1"></script>
+<script src="config.js?v=20270101-abas1"></script>
+<script src="data.js?v=20270101-abas1"></script>
+<script src="app.js?v=20270101-abas1"></script>
 </body>
 </html>

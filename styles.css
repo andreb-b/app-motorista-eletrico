@@ -305,7 +305,7 @@ body.carregando .grade .cartao strong { animation: selo-pulso 1.2s ease-in-out i
 }
 .menu-mais button:active, .menu-mais button:hover { background: rgba(125, 211, 252, 0.16); }
 
-/* ---------- Aba Carga: layout premium ---------- */
+/* ---------- Aba Calculadora: layout premium ---------- */
 .carga-hero {
   background: linear-gradient(145deg, #0f3a63, #0b2a4a 60%, #082038);
   border: 1px solid rgba(74, 222, 128, 0.35);
