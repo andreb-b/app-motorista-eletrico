@@ -365,6 +365,13 @@
           : parseFloat(String(v).replace("%", "").replace(",", "."));
         return isFinite(n) ? n : null;
       }
+      // Horas: internamente são horas decimais (8,783 = 8:47) e a
+      // validação continua nessa unidade. Mas a coluna Horas_trabalhada
+      // da planilha é duração (fração de dia): mandar 8,783 fazia a
+      // célula ler 210:48. No POST vai horas/24 (0,366 = 8:47).
+      var horasDecimais = numPost(dados.horasTrabalhada);
+      var qtdKwh1Post = numPost(dados.qtdKwh1);
+      var qtdKwh2Post = numPost(dados.qtdKwh2);
       var corpo = {
         token: senhaSessao || senhaSalva() || "",
         acao: "fecharDia",
@@ -373,7 +380,7 @@
         odometroFinal: numPost(dados.odometroFinal),
         precoEnergia: numPost(dados.precoEnergia),
         ganhos99: numPost(dados.ganhos99),
-        horasTrabalhada: numPost(dados.horasTrabalhada),
+        horasTrabalhada: horasDecimais === null ? null : horasDecimais / 24,
         idTurno: dados.idTurno,
         horaInicioT1: dados.horaInicioT1,
         horaFimT1: dados.horaFimT1,
@@ -384,9 +391,13 @@
         abasteceuHoje: dados.abasteceuHoje,
         qtdRecargas: numPost(dados.qtdRecargas),
         precoKwh1: numPost(dados.precoKwh1),
-        qtdKwh1: numPost(dados.qtdKwh1),
+        qtdKwh1: qtdKwh1Post,
         precoKwh2: numPost(dados.precoKwh2),
-        qtdKwh2: numPost(dados.qtdKwh2),
+        qtdKwh2: qtdKwh2Post,
+        // Compatibilidade: total das recargas do dia, que a API grava
+        // na coluna legada Litros_Abastecidos (o diário lê dali o kWh
+        // abastecido). Sem recarga, 0.
+        qtdKwh: (qtdKwh1Post || 0) + (qtdKwh2Post || 0),
         bonusMissao: numPost(dados.bonusMissao),
         climaTarde: dados.climaTarde,
         climaNoite: dados.climaNoite
@@ -394,7 +405,7 @@
       // Dia sem trabalho grava horas zeradas de propósito (só
       // odômetro/bateria, pra continuidade); dia trabalhado continua
       // exigindo tempo online maior que zero.
-      if (!dados.naoTrabalhou && !(corpo.horasTrabalhada > 0)) {
+      if (!dados.naoTrabalhou && !(horasDecimais > 0)) {
         return Promise.reject(new Error("tempo online inválido (zero) — confira o campo"));
       }
       if (dados.naoTrabalhou) corpo.horasTrabalhada = 0;
