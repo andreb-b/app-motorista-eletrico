@@ -595,3 +595,36 @@ body.carregando .hoje-meta-grande { animation: selo-pulso 1.2s ease-in-out infin
 
 .ranking-destaque { border-color: rgba(245,197,66,.55); }
 .ranking-destaque .numero-grande { color: #f5c542; }
+
+/* Ranking premium preto + dourado: números grandes e legíveis */
+.ranking-destaque {
+  background: linear-gradient(145deg, #111827, #1f2937);
+  border-color: rgba(245,197,66,.65);
+  box-shadow: 0 10px 28px rgba(0,0,0,.35);
+}
+.ranking-destaque .numero-grande { font-size: 52px; line-height: 1.05; }
+.ranking-cartao {
+  background: linear-gradient(160deg, #0b1220, #111827 55%, #1a2233);
+  border: 1px solid rgba(245,197,66,.45);
+  box-shadow: 0 10px 28px rgba(0,0,0,.30);
+}
+.ranking-piores { border-color: rgba(248,113,113,.45); }
+.ranking-rotulo { color: #f5c542; font-size: 14px; }
+.ranking-rotulo-piores { color: #fca5a5; font-size: 14px; }
+.ranking-item {
+  display: flex; flex-direction: column; gap: 1px;
+  padding: 14px 0 12px;
+  border-top: 1px solid rgba(245,197,66,.22);
+}
+.ranking-piores .ranking-item { border-top-color: rgba(248,113,113,.22); }
+.ranking-categoria { font-size: 16px; font-weight: 700; line-height: 1.35; }
+.ranking-valor {
+  font-size: 34px; font-weight: 800; line-height: 1.12;
+  letter-spacing: .01em; color: #f5c542;
+}
+.ranking-item-pior .ranking-valor { color: #fca5a5; }
+.ranking-item .detalhe { font-size: 14px; }
+@media (min-width: 640px) {
+  .ranking-valor { font-size: 38px; }
+  .ranking-destaque .numero-grande { font-size: 60px; }
+}
