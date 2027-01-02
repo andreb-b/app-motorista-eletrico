@@ -515,3 +515,37 @@ body.carregando .hoje-meta-grande { animation: selo-pulso 1.2s ease-in-out infin
 .performance-nav button:active:not(:disabled){transform:scale(.96)}
 .performance-nav-meio{flex:1;text-align:center;display:flex;flex-direction:column;gap:2px;min-width:0}
 .performance-nav-meio strong{font-size:19px;text-transform:capitalize}
+
+/* ---------- Tela Eventos (menu Mais): premium, agrupado por dia ---------- */
+#eventos-conteudo { display: flex; flex-direction: column; gap: 18px; }
+.eventos-dia { display: flex; flex-direction: column; gap: 10px; }
+.eventos-dia-titulo {
+  margin: 0; font-size: 17px; font-weight: 800; letter-spacing: 0.02em;
+  color: var(--texto);
+}
+.eventos-dia-titulo.eventos-hoje { color: var(--verde-claro); }
+.evento-cartao {
+  background: linear-gradient(160deg, rgba(15, 58, 99, 0.9), rgba(11, 42, 74, 0.85));
+  border: 1px solid rgba(125, 211, 252, 0.25);
+  border-left: 3px solid rgba(125, 211, 252, 0.6);
+  border-radius: 16px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.evento-cartao.evento-top {
+  border-color: rgba(245, 158, 11, 0.55);
+  border-left-color: #f59e0b;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25), 0 0 18px rgba(245, 158, 11, 0.18);
+}
+.evento-nome { margin: 0; font-size: 18px; font-weight: 800; line-height: 1.3; }
+.evento-cartao .detalhe { margin: 0; }
+.evento-horarios {
+  margin: 4px 0 0; font-size: 15px; font-weight: 700;
+  color: var(--verde-claro); font-variant-numeric: tabular-nums;
+}
+.eventos-vazio {
+  background: linear-gradient(160deg, rgba(15, 58, 99, 0.9), rgba(11, 42, 74, 0.85));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  text-align: center; align-items: center; padding: 28px 18px; gap: 8px;
+}

@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20270101-perfplanilha1">
+<link rel="stylesheet" href="styles.css?v=20270101-eventos1">
 </head>
 <body>
 <div id="tela-senha" class="tela-senha" hidden>
@@ -363,13 +363,11 @@
     </div>
   </section>
 
-  <!-- EVENTOS (em construção) -->
+  <!-- EVENTOS: próximos eventos da planilha (Eventos_Uber via API) -->
   <section id="tela-eventos" class="tela">
-    <p class="rotulo-data">Eventos</p>
-    <div class="cartao">
-      <span class="rotulo">Em construção</span>
-      <p class="detalhe">Os eventos dos próximos dias com local, horário de saída estimado e bairro, pra se posicionar nas saídas.</p>
-      <p class="detalhe">Esta tela ainda não lê a planilha — por enquanto, esses dados continuam na planilha 2027. Nenhum número é mostrado aqui até a ligação ficar pronta.</p>
+    <p class="rotulo-data">Eventos · saídas pra se posicionar</p>
+    <div id="eventos-conteudo">
+      <div class="cartao"><p class="detalhe">Carregando eventos da planilha 2027…</p></div>
     </div>
   </section>
 </main>
@@ -402,8 +400,8 @@
   <button type="button" id="botao-mais" aria-haspopup="menu" aria-expanded="false">Mais</button>
 </nav>
 
-<script src="config.js?v=20270101-perfplanilha1"></script>
-<script src="data.js?v=20270101-perfplanilha1"></script>
-<script src="app.js?v=20270101-perfplanilha1"></script>
+<script src="config.js?v=20270101-eventos1"></script>
+<script src="data.js?v=20270101-eventos1"></script>
+<script src="app.js?v=20270101-eventos1"></script>
 </body>
 </html>

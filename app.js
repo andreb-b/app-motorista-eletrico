@@ -1231,6 +1231,62 @@
       proximos.map(function (e) { return htmlEvento(e, true); }).join("");
   }
 
+  // Tela Eventos (menu Mais): TODOS os próximos eventos que a API
+  // entrega (já filtrados de hoje em diante na camada de dados),
+  // agrupados por data. Só campos reais da planilha — campo ausente
+  // simplesmente não aparece, nada é inventado.
+  function htmlCartaoEvento(e) {
+    var top = e.Pico && /top/i.test(e.Pico)
+      ? ' <span class="badge-top">TOP</span>' : "";
+    var ponto = [e.Local, e.Endereco].filter(Boolean).join(" · ");
+    var horarios = [];
+    if (e.Inicio) horarios.push("▶ início " + esc(e.Inicio));
+    if (e.Saida_estimada) horarios.push("🏁 " + esc(e.Saida_estimada));
+    if (e.Pico && !/top/i.test(e.Pico)) horarios.push("pico " + esc(e.Pico));
+    return '<div class="evento-cartao' + (top ? " evento-top" : "") + '">' +
+      '<p class="evento-nome">' + esc(e.Evento || "Evento") + top + "</p>" +
+      (ponto ? '<p class="detalhe">📍 ' + esc(ponto) + "</p>" : "") +
+      (e.Bairro ? '<p class="detalhe">🏘️ Bairro: ' + esc(e.Bairro) + "</p>" : "") +
+      (horarios.length
+        ? '<p class="evento-horarios">' + horarios.join(" · ") + "</p>" : "") +
+      "</div>";
+  }
+
+  function renderEventosTela(eventos) {
+    var el = $("eventos-conteudo");
+    if (!el) return;
+    var hoje = hojeISO();
+    var lista = (eventos || []).filter(function (e) {
+      return e && e.Data >= hoje;
+    }).slice().sort(function (a, b) {
+      return a.Data < b.Data ? -1 : a.Data > b.Data ? 1 : 0;
+    });
+    if (!lista.length) {
+      el.innerHTML = '<div class="cartao eventos-vazio">' +
+        '<span class="rotulo">Nenhum evento próximo</span>' +
+        '<p class="detalhe">A planilha 2027 não tem evento cadastrado ' +
+        'de hoje em diante. Quando a agenda da semana entrar, os ' +
+        'eventos aparecem aqui com local, bairro e saída estimada.</p></div>';
+      return;
+    }
+    var html = "", dataAtual = null;
+    lista.forEach(function (e) {
+      if (e.Data !== dataAtual) {
+        if (dataAtual !== null) html += "</div>";
+        dataAtual = e.Data;
+        var rotulo = e.Data === hoje ? "Hoje" :
+          e.Data.split("-").reverse().join("/");
+        html += '<div class="eventos-dia">' +
+          '<p class="eventos-dia-titulo' +
+          (e.Data === hoje ? " eventos-hoje" : "") + '">' +
+          esc(rotulo) + (e.Dia ? " · " + esc(e.Dia) : "") + "</p>";
+      }
+      html += htmlCartaoEvento(e);
+    });
+    html += "</div>";
+    el.innerHTML = html;
+  }
+
   // Diário: dias de janeiro/2027 que a planilha já entregou
   // (DIÁRIO UBER JAN via API), em tabela simples. Só dia com bruto ou
   // km registrado entra (filtro na camada de dados); lucro limpo só
@@ -1385,6 +1441,7 @@
       : "Janeiro/2027 está zerado na planilha — o mês começa no primeiro turno de 2027. Dezembro/2026 continua no app e na planilha 2026.";
 
     renderEventos(d.eventos);
+    renderEventosTela(d.eventos);
     renderDiario(d);
     renderInteligencia(d);
     // Preço de energia replicado da base (abertura/último fechamento)
@@ -1439,6 +1496,8 @@
     $("hoje-progresso").textContent = "Meta indisponível sem conexão.";
     $("lista-eventos").innerHTML = '<p class="detalhe">Eventos indisponíveis sem conexão.</p>';
     $("proximos-eventos").hidden = true;
+    $("eventos-conteudo").innerHTML =
+      '<div class="cartao"><p class="detalhe">Eventos indisponíveis sem conexão com a planilha 2027.</p></div>';
     $("diario-conteudo").innerHTML =
       '<div class="cartao"><p class="detalhe">Diário indisponível sem conexão com a planilha 2027.</p></div>';
     $("inteligencia-conteudo").innerHTML =
