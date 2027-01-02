@@ -2295,12 +2295,12 @@
   // ---------- Atualização automática com a planilha ----------
   // Abertura: cache local pinta NA HORA (selo "atualizando…") e a
   // busca fresca substitui quando chegar. Depois, com o app aberto
-  // e visível, busca de novo a cada 2 minutos, ao voltar o foco/
+  // e visível, busca de novo a cada 30 segundos, ao voltar o foco/
   // visibilidade e ao tocar no selo — sem fechar e abrir o app.
   // Nunca interrompe digitação nem a gravação do fechamento: os
   // valores digitados e o foco são preservados no merge (só os
   // dados de leitura são repintados) e, gravando, adia pra depois.
-  var INTERVALO_ATUALIZACAO_MS = 2 * 60 * 1000;
+  var INTERVALO_ATUALIZACAO_MS = 30 * 1000;
   var atualizandoDados = false;
   var atualizacaoPendente = false;
   var ultimaAtualizacaoOk = null; // Date da última busca que deu certo
@@ -2449,7 +2449,7 @@
   if (seloEl) seloEl.addEventListener("click", function () {
     atualizarDadosPlanilha(true);
   });
-  // A cada 2 minutos com o app aberto e visível.
+  // A cada 30 segundos com o app aberto e visível.
   setInterval(function () {
     if (document.visibilityState === "visible") atualizarDadosPlanilha(false);
   }, INTERVALO_ATUALIZACAO_MS);
