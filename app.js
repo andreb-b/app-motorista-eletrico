@@ -1275,6 +1275,10 @@
       $("dia-status").textContent = "";
       atualizarTelaHoje();
       atualizarProgressoMeta(0);
+      // Busca o fresco: Performance/Mês já enxergam o dia gravado.
+      if (typeof atualizarDadosPlanilha === "function") {
+        atualizarDadosPlanilha(true);
+      }
       // Pós-fechamento igual AppSheet: abre a Performance do Dia.
       // Dia sem trabalho fica na Hoje, com o resumo do registro.
       if (!reg.naoTrabalhou) {
@@ -2288,57 +2292,176 @@
       (reg.bonusMissao || 0) : 0);
   }
 
+  // ---------- Atualização automática com a planilha ----------
   // Abertura: cache local pinta NA HORA (selo "atualizando…") e a
-  // busca fresca — uma só, compartilhada entre as abas — substitui
-  // quando chegar. Sem cache, loading até a planilha responder.
+  // busca fresca substitui quando chegar. Depois, com o app aberto
+  // e visível, busca de novo a cada 2 minutos, ao voltar o foco/
+  // visibilidade e ao tocar no selo — sem fechar e abrir o app.
+  // Nunca interrompe digitação nem a gravação do fechamento: os
+  // valores digitados e o foco são preservados no merge (só os
+  // dados de leitura são repintados) e, gravando, adia pra depois.
+  var INTERVALO_ATUALIZACAO_MS = 2 * 60 * 1000;
+  var atualizandoDados = false;
+  var atualizacaoPendente = false;
+  var ultimaAtualizacaoOk = null; // Date da última busca que deu certo
+  var jaCarregouUmaVez = false;
   var cacheLocal = window.DataLayer.cacheLocal();
   if (cacheLocal) {
     renderDados(cacheLocal.dados);
+    jaCarregouUmaVez = true;
+    if (cacheLocal.salvoEm) ultimaAtualizacaoOk = new Date(cacheLocal.salvoEm);
     seloFonte("atualizando…", "selo-atualizando");
   } else {
     document.body.classList.add("carregando");
     seloFonte("carregando…", "selo-atualizando");
   }
-  window.DataLayer.carregar().then(function (d) {
-    document.body.classList.remove("carregando");
-    renderDados(d);
-    seloFonte("planilha 2027 ao vivo", "selo-vivo");
-  }).catch(function (e) {
-    document.body.classList.remove("carregando");
-    var aviso = $("aviso-erro");
-    if (cacheLocal) {
-      // Sem rede mas com cache: mantém os dados na tela, aviso discreto.
-      seloFonte("sem conexão · dados salvos", "selo-offline");
-      aviso.hidden = false;
-      aviso.className = "aviso-erro aviso-discreto";
-      aviso.textContent = "Sem conexão com a planilha agora — mostrando " +
-        "os últimos dados salvos neste aparelho. Recarregue quando a " +
-        "internet voltar pra atualizar.";
+
+  function horaUltimaAtualizacao() {
+    if (!ultimaAtualizacaoOk) return "";
+    return " · " + ultimaAtualizacaoOk.toLocaleTimeString("pt-BR",
+      { hour: "2-digit", minute: "2-digit" });
+  }
+
+  // Fotografa o que está digitado (fechamento, calculadora, data)
+  // pra repintura dos dados de leitura não apagar nem reformatar
+  // campo no meio da digitação; devolve foco e cursor no fim.
+  function fotografarDigitacao() {
+    var foto = { valores: {}, focoId: null, inicio: null, fim: null };
+    var regFoto = lerDia();
+    document.querySelectorAll("main input, main select, main textarea")
+      .forEach(function (el) {
+        if (!el.id) return;
+        // Sem registro aberto, a data volta a ser hoje sozinha.
+        if (el.id === "dia-data-registro" && !regFoto) return;
+        // Tempo online não manual acompanha a duração dos turnos:
+        // só preserva se ele estiver digitando nele agora.
+        if (el.id === "dia-tempo-online" && regFoto &&
+            !regFoto.tempoOnlineManual &&
+            document.activeElement !== el) return;
+        foto.valores[el.id] = el.value;
+      });
+    var ativo = document.activeElement;
+    if (ativo && ativo.id && foto.valores.hasOwnProperty(ativo.id)) {
+      foto.focoId = ativo.id;
+      try {
+        foto.inicio = ativo.selectionStart;
+        foto.fim = ativo.selectionEnd;
+      } catch (e) { /* campo sem seleção (date/time/select) */ }
+    }
+    return foto;
+  }
+  function restaurarDigitacao(foto) {
+    Object.keys(foto.valores).forEach(function (id) {
+      var el = $(id);
+      // Só restaura onde a repintura mudou o valor digitado; campo
+      // que a planilha legitimamente atualiza não é input editável.
+      if (el && el.value !== foto.valores[id]) el.value = foto.valores[id];
+    });
+    if (foto.focoId) {
+      var elFoco = $(foto.focoId);
+      if (elFoco && document.activeElement !== elFoco) {
+        elFoco.focus();
+        try {
+          if (foto.inicio !== null) elFoco.setSelectionRange(foto.inicio, foto.fim);
+        } catch (e) { /* idem */ }
+      }
+    }
+  }
+
+  function atualizarDadosPlanilha(forcar) {
+    // Tela de senha aberta ou gravação do fechamento em andamento:
+    // não busca agora (não empilha prompt nem compete com o POST);
+    // fica pendente e roda assim que der.
+    var telaSenha = $("tela-senha");
+    if ((telaSenha && !telaSenha.hidden) ||
+        (typeof gravandoDia !== "undefined" && gravandoDia)) {
+      atualizacaoPendente = true;
       return;
     }
-    seloFonte("sem conexão", "selo-offline");
-    aviso.hidden = false;
-    aviso.className = "aviso-erro";
-    aviso.textContent = "Não consegui ler a planilha 2027 agora (" + e.message +
-      "). Confira a internet e recarregue. Nenhum número de exemplo é mostrado no lugar. " +
-      "O registro do dia continua neste aparelho; a gravação do " +
-      "fechamento pede internet e pode ser tentada de novo.";
-    $("hoje-data").textContent = "Sem conexão com a planilha 2027";
-    $("hoje-progresso").textContent = "Meta indisponível sem conexão.";
-    $("lista-eventos").innerHTML = '<p class="detalhe">Eventos indisponíveis sem conexão.</p>';
-    $("proximos-eventos").hidden = true;
-    $("eventos-conteudo").innerHTML =
-      '<div class="cartao"><p class="detalhe">Eventos indisponíveis sem conexão com a planilha 2027.</p></div>';
-    $("diario-conteudo").innerHTML =
-      '<div class="cartao"><p class="detalhe">Diário indisponível sem conexão com a planilha 2027.</p></div>';
-    $("ranking-conteudo").innerHTML =
-      '<div class="cartao"><p class="detalhe">Ranking indisponível sem conexão com a planilha 2027.</p></div>';
-    $("jornada-conteudo").innerHTML =
-      '<div class="cartao"><p class="detalhe">Jornada indisponível sem conexão com a planilha 2027.</p></div>';
-    $("inteligencia-conteudo").innerHTML =
-      '<p class="detalhe">Inteligência indisponível sem conexão com a planilha 2027.</p>';
-    atualizarTelaHoje();
+    if (atualizandoDados) { atualizacaoPendente = true; return; }
+    // Foco/visibilidade logo depois de uma busca não rebate na
+    // planilha; o toque no selo (forcar) sempre busca.
+    if (!forcar && ultimaAtualizacaoOk &&
+        Date.now() - ultimaAtualizacaoOk.getTime() < 15000) return;
+    atualizandoDados = true;
+    atualizacaoPendente = false;
+    seloFonte("atualizando…", "selo-atualizando");
+    window.DataLayer.carregar(true).then(function (d) {
+      atualizandoDados = false;
+      document.body.classList.remove("carregando");
+      var foto = fotografarDigitacao();
+      renderDados(d);
+      restaurarDigitacao(foto);
+      jaCarregouUmaVez = true;
+      ultimaAtualizacaoOk = new Date();
+      seloFonte("planilha 2027 ao vivo" + horaUltimaAtualizacao(), "selo-vivo");
+      var aviso = $("aviso-erro");
+      if (aviso) aviso.hidden = true;
+      if (atualizacaoPendente) {
+        atualizacaoPendente = false;
+        atualizarDadosPlanilha(true);
+      }
+    }).catch(function (e) {
+      atualizandoDados = false;
+      document.body.classList.remove("carregando");
+      var aviso = $("aviso-erro");
+      if (jaCarregouUmaVez) {
+        // Falha numa atualização: mantém os dados que já estão na
+        // tela, aviso discreto, próxima tentativa no ciclo normal.
+        seloFonte("sem conexão · dados" +
+          (ultimaAtualizacaoOk ? " de" + horaUltimaAtualizacao().replace(" ·", "") : " salvos"),
+          "selo-offline");
+        aviso.hidden = false;
+        aviso.className = "aviso-erro aviso-discreto";
+        aviso.textContent = "Sem conexão com a planilha agora — mostrando " +
+          "os últimos dados deste aparelho. A atualização tenta de novo " +
+          "sozinha, ou toque no selo no topo.";
+        return;
+      }
+      seloFonte("sem conexão", "selo-offline");
+      aviso.hidden = false;
+      aviso.className = "aviso-erro";
+      aviso.textContent = "Não consegui ler a planilha 2027 agora (" + e.message +
+        "). Confira a internet e toque no selo no topo pra tentar de novo. " +
+        "Nenhum número de exemplo é mostrado no lugar. " +
+        "O registro do dia continua neste aparelho; a gravação do " +
+        "fechamento pede internet e pode ser tentada de novo.";
+      $("hoje-data").textContent = "Sem conexão com a planilha 2027";
+      $("hoje-progresso").textContent = "Meta indisponível sem conexão.";
+      $("lista-eventos").innerHTML = '<p class="detalhe">Eventos indisponíveis sem conexão.</p>';
+      $("proximos-eventos").hidden = true;
+      $("eventos-conteudo").innerHTML =
+        '<div class="cartao"><p class="detalhe">Eventos indisponíveis sem conexão com a planilha 2027.</p></div>';
+      $("diario-conteudo").innerHTML =
+        '<div class="cartao"><p class="detalhe">Diário indisponível sem conexão com a planilha 2027.</p></div>';
+      $("ranking-conteudo").innerHTML =
+        '<div class="cartao"><p class="detalhe">Ranking indisponível sem conexão com a planilha 2027.</p></div>';
+      $("jornada-conteudo").innerHTML =
+        '<div class="cartao"><p class="detalhe">Jornada indisponível sem conexão com a planilha 2027.</p></div>';
+      $("inteligencia-conteudo").innerHTML =
+        '<p class="detalhe">Inteligência indisponível sem conexão com a planilha 2027.</p>';
+      atualizarTelaHoje();
+    });
+  }
+
+  // Toque no selo força atualizar agora.
+  var seloEl = $("selo-fonte");
+  if (seloEl) seloEl.addEventListener("click", function () {
+    atualizarDadosPlanilha(true);
   });
+  // A cada 2 minutos com o app aberto e visível.
+  setInterval(function () {
+    if (document.visibilityState === "visible") atualizarDadosPlanilha(false);
+  }, INTERVALO_ATUALIZACAO_MS);
+  // Voltou pra frente (troca de app/aba, desbloqueio): atualiza já.
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") atualizarDadosPlanilha(false);
+  });
+  window.addEventListener("focus", function () {
+    atualizarDadosPlanilha(false);
+  });
+
+  atualizarDadosPlanilha(true);
 
   atualizarTelaHoje();
 

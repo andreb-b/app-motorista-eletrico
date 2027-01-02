@@ -106,12 +106,15 @@
     return e;
   }
 
-  // Uma busca só por sessão, compartilhada entre todas as abas:
+  // Uma busca só por vez, compartilhada entre todas as abas:
   // quem chamar carregar() de novo recebe a mesma promessa, sem
-  // bater no Apps Script outra vez. Só refaz após fechar o dia
-  // (cache = null no fecharDia) ou invalidarCache().
-  function buscar() {
-    if (cache) return cache;
+  // bater no Apps Script outra vez. carregar(true) força busca nova
+  // (atualização automática/manual), mas nunca duas ao mesmo tempo:
+  // se já há uma em andamento, devolve ela.
+  var buscaEmAndamento = null;
+  function buscar(forcar) {
+    if (buscaEmAndamento) return buscaEmAndamento;
+    if (cache && !forcar) return cache;
     var url = window.APP_CONFIG.ENDPOINT;
     if (!url) return Promise.reject(new Error("Endpoint não configurado"));
     function tentar(mensagem) {
@@ -131,7 +134,15 @@
         throw e;
       });
     }
-    cache = tentar("").catch(function (e) { cache = null; throw e; });
+    buscaEmAndamento = tentar("").then(function (r) {
+      buscaEmAndamento = null;
+      return r;
+    }).catch(function (e) {
+      buscaEmAndamento = null;
+      cache = null;
+      throw e;
+    });
+    cache = buscaEmAndamento;
     return cache;
   }
 
@@ -165,8 +176,8 @@
   }
 
   window.DataLayer = {
-    carregar: function () {
-      return buscar().then(function (r) {
+    carregar: function (forcar) {
+      return buscar(forcar).then(function (r) {
         var m = r.metas || {};
         var p = m.parametros || {};
         var metas = {

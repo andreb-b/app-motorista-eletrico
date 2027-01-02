@@ -36,6 +36,9 @@ body {
 .subtitulo { margin: 2px 0 0; color: var(--texto-suave); font-size: 14px; }
 
 .selo {
+  font: inherit;
+  border: 0;
+  cursor: pointer;
   background: #f59e0b;
   color: #111827;
   font-weight: 800;
