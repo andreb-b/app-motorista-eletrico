@@ -1798,10 +1798,16 @@
   // ATENÇÃO: apiLinhas_ lê TODAS as linhas abaixo do cabeçalho, então
   // ranking.ano traz também o bloco mês a mês (cab. linha 18) e as
   // notas da aba, remapeados nas colunas do ano (categoria vira o mês,
-  // recorde vira o texto da categoria...). Por isso o filtro é por
-  // lista branca: categoria de recorde começa com maior/menor/melhor/
-  // pior/mais/menos e o valor é número ou tempo — linha de mês/nota
-  // não passa. E corta em 10, que é o tamanho do bloco.
+  // recorde vira o texto da categoria...) — e também o bloco piores
+  // (linha 144+). Por isso o filtro é por lista branca sobre a
+  // categoria LIMPA: na planilha ela vem com emoji e numeração
+  // ("🥇 1. Maior Lucro Líquido", "📉 2. Menor Valor por KM") e duas
+  // sem maior/menor ("💳 Ticket Médio (R$)", "🏁 Corridas
+  // Concluídas"). Ano aceita maior/melhor/mais + ticket/corridas;
+  // piores aceita menor/pior/menos — assim o bloco piores vazado no
+  // fluxo do ano também fica fora. Valor tem que ser número ou tempo:
+  // linha de mês/nota/cabeçalho não passa. Corta em 10 (tamanho do
+  // bloco).
   function renderRanking(d) {
     var el = $("ranking-conteudo");
     if (!el || !d) return;
@@ -1810,9 +1816,15 @@
       : (bruto && Array.isArray(bruto.ano) ? bruto.ano : []);
     var pioresBruto = (bruto && !Array.isArray(bruto) &&
       Array.isArray(bruto.piores)) ? bruto.piores : [];
+    function categoriaLimpa(c) {
+      // Tira emoji/símbolos do início e a numeração "1. " — o cartão
+      // já tem ícone e posição próprios.
+      return textoFlex(c).replace(/^[^A-Za-zÀ-ÿ]+/, "")
+        .replace(/^\d+\.\s*/, "").trim();
+    }
     function mapLinha(r) {
       return {
-        categoria: textoFlex(campoLinha(r, ["categoria"])),
+        categoria: categoriaLimpa(campoLinha(r, ["categoria"])),
         recorde: textoFlex(campoLinha(r,
           ["recorde do ano", "pior do ano", "recorde", "pior", "valor"])),
         data: textoFlex(campoLinha(r, ["data do recorde", "data"])),
@@ -1820,24 +1832,25 @@
         fonte: textoFlex(campoLinha(r, ["fonte"]))
       };
     }
-    function filtrar(linhas) {
+    function filtrar(linhas, piores) {
       var vistas = {};
+      var padrao = piores
+        ? /^(menor|pior|menos)\b/
+        : /^(maior|melhor|mais|ticket medio|corridas concluidas)\b/;
       return linhas.filter(function (r) {
         return r && typeof r === "object";
       }).map(mapLinha).filter(function (r) {
-        if (!/^(maior|menor|melhor|pior|mais|menos)\b/i.test(r.categoria)) {
-          return false;
-        }
+        var chave = chaveNorm(r.categoria).replace(/^\d+ /, "");
+        if (!padrao.test(chave)) return false;
         var ehTempo = /^\d{1,3}:\d{2}(:\d{2})?$/.test(r.recorde);
         if (!ehTempo && numeroFlexGeral(r.recorde) === null) return false;
-        var chave = chaveNorm(r.categoria);
         if (vistas[chave]) return false;
         vistas[chave] = true;
         return true;
       }).slice(0, 10);
     }
-    var linhasAno = filtrar(ano);
-    var linhasPiores = filtrar(pioresBruto);
+    var linhasAno = filtrar(ano, false);
+    var linhasPiores = filtrar(pioresBruto, true);
     if (!linhasAno.length && !linhasPiores.length) {
       el.innerHTML = cartaoVazio("Em construção",
         "Os recordes do ano: maior lucro do dia, maior " +
