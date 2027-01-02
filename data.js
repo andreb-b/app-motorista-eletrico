@@ -207,6 +207,30 @@
 
         // DIÁRIO UBER JAN: linhas após o cabeçalho (índice 5).
         // Colunas: 1 Data, 2 Bruto Uber+99, 4 KM Rodados, 11 Lucro Limpo.
+        // Número da célula do diário: aceita número puro (API) ou
+        // texto formatado ("R$ 381,77", "165 km", "67%"). Sem número
+        // legível, null — a tela mostra "—", nunca inventa.
+        function celulaNumero(v) {
+          if (typeof v === "number" && isFinite(v)) return v;
+          if (typeof v !== "string") return null;
+          var t = v.replace(/[^0-9,.-]/g, "");
+          if (!t || t === "-" || t === "." || t === ",") return null;
+          if (t.indexOf(",") >= 0) t = t.replace(/\./g, "").replace(",", ".");
+          var n = parseFloat(t);
+          return isFinite(n) ? n : null;
+        }
+        // Hora trabalhada do diário: fração de dia (0,366 = 8:47),
+        // horas decimais (>1 e <=24) ou texto "8:47:00". Devolve ms.
+        function celulaDuracaoMs(v) {
+          if (typeof v === "string" && /^\d+:[0-5]\d/.test(v.trim())) {
+            var partes = v.trim().split(":");
+            return ((+partes[0]) * 3600 + (+partes[1]) * 60 +
+              (+(partes[2] || 0))) * 1000;
+          }
+          var n = celulaNumero(v);
+          if (n === null || n <= 0) return null;
+          return (n <= 1 ? n * 24 : n) * 3600000;
+        }
         var linhas = ((r.diarioJan || {}).resumo || []).slice(6).filter(function (l) {
           return l && typeof l[1] === "string" && /^\d{4}-\d{2}-\d{2}/.test(l[1]);
         });
@@ -231,6 +255,62 @@
           }
         });
         diasDiario.sort(function (a, b) {
+          return a.data < b.data ? -1 : a.data > b.data ? 1 : 0;
+        });
+        // Performance por dia, direto do DIÁRIO (mesma fonte em
+        // qualquer aparelho — antes era só o histórico local do
+        // celular que fechou). Colunas do DIÁRIO UBER JAN:
+        // 2 bruto, 3 odômetro final, 4 km, 5 preço, 6 kWh rodados,
+        // 7 média km/kWh, 8 custo energia, 9 custo/km, 10 fixo dia,
+        // 11 lucro limpo, 12 avaliação, 13 R$/km, 16 R$/hora,
+        // 17 hora trabalhada, 18 bruto 99, 19 bruto Uber,
+        // 21 kWh abastecido, 22 valor abastecido, 24 abasteceu,
+        // 25 corridas, 26 bateria final %, 27 % gasta,
+        // 28 ticket médio, 29 meta diária do dia. Coluna que a API
+        // não entregar vira null e a tela mostra "—".
+        var performanceDias = [];
+        linhas.forEach(function (l) {
+          var bruto = celulaNumero(l[2]);
+          var kmDia = celulaNumero(l[4]);
+          if (!((bruto || 0) > 0 || (kmDia || 0) > 0)) return;
+          var brutoUber = celulaNumero(l[19]);
+          var bruto99 = celulaNumero(l[18]);
+          performanceDias.push({
+            data: l[1].slice(0, 10),
+            bruto: bruto, odoFinal: celulaNumero(l[3]), km: kmDia,
+            precoEnergia: celulaNumero(l[5]),
+            kwhRodados: celulaNumero(l[6]),
+            mediaKmKwh: celulaNumero(l[7]),
+            custoEnergia: celulaNumero(l[8]),
+            custoPorKm: celulaNumero(l[9]),
+            custoFixoDia: celulaNumero(l[10]),
+            lucroLimpo: celulaNumero(l[11]),
+            avaliacao: typeof l[12] === "string" && l[12] ? l[12] : null,
+            rKm: celulaNumero(l[13]),
+            rHora: celulaNumero(l[16]),
+            msTrabalhado: celulaDuracaoMs(l[17]),
+            bruto99: bruto99, brutoUber: brutoUber,
+            // Bônus não tem coluna no diário: só aparece se der pra
+            // derivar (bruto − Uber − 99), senão null.
+            bonusMissao: bruto !== null && brutoUber !== null &&
+              bruto99 !== null && bruto - brutoUber - bruto99 > 0.005
+              ? bruto - brutoUber - bruto99 : null,
+            kwhAbastecido: celulaNumero(l[21]),
+            valorAbastecido: celulaNumero(l[22]),
+            abasteceu: typeof l[24] === "string"
+              ? /sim/i.test(l[24]) : null,
+            corridas: celulaNumero(l[25]),
+            // % pode vir fração (0,67) ou número (67): normaliza.
+            bateriaFinal: percentual(celulaNumero(l[26])),
+            bateriaGastaPct: (function () {
+              var v = celulaNumero(l[27]);
+              return v === null ? null : (v <= 1 ? v * 100 : v);
+            })(),
+            ticketMedio: celulaNumero(l[28]),
+            metaDiariaDia: celulaNumero(l[29])
+          });
+        });
+        performanceDias.sort(function (a, b) {
           return a.data < b.data ? -1 : a.data > b.data ? 1 : 0;
         });
 
@@ -327,6 +407,7 @@
             km: kmMes,
             diasTrabalhados: diasTrabalhados,
             dias: diasDiario,
+            performanceDias: performanceDias,
             comecou: brutoMes > 0 || kmMes > 0
           },
           hoje: linhaHoje ? {

@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20270101-horas1">
+<link rel="stylesheet" href="styles.css?v=20270101-perfplanilha1">
 </head>
 <body>
 <div id="tela-senha" class="tela-senha" hidden>
@@ -194,9 +194,18 @@
 
   <!-- PERFORMANCE DO DIA (pós-fechamento, igual AppSheet) -->
   <section id="tela-performance" class="tela">
-    <p class="rotulo-data">Performance do Dia</p>
+    <p class="rotulo-data">Performance do Dia · planilha 2027</p>
+    <div id="performance-nav" class="performance-nav" hidden>
+      <button type="button" id="performance-anterior" aria-label="Dia anterior">◀</button>
+      <div class="performance-nav-meio">
+        <strong id="performance-nav-data"></strong>
+        <span id="performance-nav-posicao" class="detalhe"></span>
+      </div>
+      <button type="button" id="performance-proximo" aria-label="Dia seguinte">▶</button>
+    </div>
+    <p class="detalhe centro">Deslize pro lado ou use as setas pra comparar os dias.</p>
     <div id="performance-conteudo">
-      <p class="detalhe">Nenhum dia fechado ainda neste aparelho. Ao confirmar o fechamento, a performance completa do dia aparece aqui.</p>
+      <p class="detalhe">Carregando da planilha 2027…</p>
     </div>
   </section>
 
@@ -393,8 +402,8 @@
   <button type="button" id="botao-mais" aria-haspopup="menu" aria-expanded="false">Mais</button>
 </nav>
 
-<script src="config.js?v=20270101-horas1"></script>
-<script src="data.js?v=20270101-horas1"></script>
-<script src="app.js?v=20270101-horas1"></script>
+<script src="config.js?v=20270101-perfplanilha1"></script>
+<script src="data.js?v=20270101-perfplanilha1"></script>
+<script src="app.js?v=20270101-perfplanilha1"></script>
 </body>
 </html>

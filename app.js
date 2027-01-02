@@ -526,8 +526,132 @@
   }
 
 
-  // Performance do Dia pós-fechamento (igual AppSheet): tudo que dá pra
-  // calcular da base+registro+metas; sem base, "aguardando abertura".
+  // Performance lê da PLANILHA (DIÁRIO via API), mesma fonte no
+  // celular e no PC — antes era só o histórico local do aparelho que
+  // fechou, e no PC vinha zerada. O histórico local entra por cima
+  // no mesmo dia (tem clima, horários dos turnos e detalhe das
+  // recargas, que o diário não tem) e cobre dia que a API ainda não
+  // entregou. Navegação ◀ ▶ + deslize, padrão dia mais recente.
+  var performanceDataSelecionada = null;
+  function diaPlanilhaPerformance(d) {
+    return {
+      data: d.data, fonte: "planilha", registro: {},
+      calculado: {
+        brutoTotal: d.bruto, brutoUber: d.brutoUber, bruto99: d.bruto99,
+        bonusMissao: d.bonusMissao || 0,
+        rHora: d.rHora, msOnline: d.msTrabalhado,
+        msTrabalhado: d.msTrabalhado,
+        km: d.km, odoInicial: d.odoFinal !== null && d.km !== null
+          ? d.odoFinal - d.km : null, odoFinal: d.odoFinal,
+        rKm: d.rKm, corridas: d.corridas, rCorrida: d.ticketMedio,
+        custoRodado: d.custoEnergia, custoPorKm: d.custoPorKm,
+        custoAbastecido: d.valorAbastecido,
+        carregouHoje: d.abasteceu === true ||
+          (d.kwhAbastecido || 0) > 0,
+        qtdKwh: d.kwhAbastecido, qtdRecargas: null,
+        lucroLimpoPlanilha: d.lucroLimpo,
+        custoFixoDiaPlanilha: d.custoFixoDia,
+        metaDiariaDia: d.metaDiariaDia,
+        avaliacao: d.avaliacao,
+        batInicial: null, batFinal: d.bateriaFinal,
+        batGastaPct: d.bateriaGastaPct,
+        kwhGastos: d.kwhRodados, desempenhoKmKwh: d.mediaKmKwh,
+        climaTarde: null, climaNoite: null, lucroParcial: null
+      }
+    };
+  }
+  function diasPerformance() {
+    var porData = {};
+    var daPlanilha = dadosPlanilha && dadosPlanilha.janeiro
+      ? dadosPlanilha.janeiro.performanceDias : null;
+    (daPlanilha || []).forEach(function (d) {
+      porData[d.data] = diaPlanilhaPerformance(d);
+    });
+    lerHistorico().forEach(function (dia) {
+      if (!dia || !dia.data || !dia.calculado) return;
+      var daPlanilhaDia = porData[dia.data];
+      if (daPlanilhaDia && dia.calculado.lucroLimpoPlanilha == null) {
+        dia.calculado.lucroLimpoPlanilha =
+          daPlanilhaDia.calculado.lucroLimpoPlanilha;
+      }
+      dia.fonte = daPlanilhaDia ? "planilha+aparelho" : "aparelho";
+      porData[dia.data] = dia;
+    });
+    return Object.keys(porData).sort().map(function (k) { return porData[k]; });
+  }
+  function renderPerformanceNavegacao() {
+    var dias = diasPerformance();
+    var nav = $("performance-nav");
+    if (!dias.length) {
+      if (nav) nav.hidden = true;
+      $("performance-conteudo").innerHTML =
+        '<p class="detalhe">Nenhum dia fechado ainda na planilha 2027. ' +
+        "Ao confirmar o fechamento, a performance do dia aparece aqui — " +
+        "no celular e no computador, da mesma fonte.</p>";
+      return;
+    }
+    var indice = dias.length - 1;
+    for (var i = 0; i < dias.length; i++) {
+      if (dias[i].data === performanceDataSelecionada) indice = i;
+    }
+    performanceDataSelecionada = dias[indice].data;
+    if (nav) {
+      nav.hidden = false;
+      var dataFmt = dias[indice].data.split("-").reverse().join("/");
+      var semana = new Date(dias[indice].data + "T12:00:00")
+        .toLocaleDateString("pt-BR", { weekday: "long" });
+      $("performance-nav-data").textContent =
+        dataFmt + " · " + semana;
+      $("performance-nav-posicao").textContent =
+        "dia " + (indice + 1) + " de " + dias.length +
+        (indice === dias.length - 1 ? " · mais recente" : "");
+      $("performance-anterior").disabled = indice === 0;
+      $("performance-proximo").disabled = indice === dias.length - 1;
+    }
+    renderPerformance(dias[indice]);
+  }
+  function navegarPerformance(delta) {
+    var dias = diasPerformance();
+    if (!dias.length) return;
+    var indice = dias.length - 1;
+    for (var i = 0; i < dias.length; i++) {
+      if (dias[i].data === performanceDataSelecionada) indice = i;
+    }
+    indice = Math.max(0, Math.min(dias.length - 1, indice + delta));
+    performanceDataSelecionada = dias[indice].data;
+    renderPerformanceNavegacao();
+  }
+  (function ligarNavegacaoPerformance() {
+    var anterior = $("performance-anterior");
+    var proximo = $("performance-proximo");
+    var tela = $("tela-performance");
+    if (anterior) anterior.addEventListener("click", function () {
+      navegarPerformance(-1);
+    });
+    if (proximo) proximo.addEventListener("click", function () {
+      navegarPerformance(1);
+    });
+    if (!tela) return;
+    var toqueX = null, toqueY = null;
+    tela.addEventListener("touchstart", function (e) {
+      var t = e.changedTouches[0];
+      toqueX = t.clientX; toqueY = t.clientY;
+    }, { passive: true });
+    tela.addEventListener("touchend", function (e) {
+      if (toqueX === null) return;
+      var t = e.changedTouches[0];
+      var dx = t.clientX - toqueX, dy = t.clientY - toqueY;
+      toqueX = toqueY = null;
+      // Deslize horizontal claro (não briga com a rolagem vertical):
+      // pra esquerda = dia seguinte, pra direita = dia anterior.
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        navegarPerformance(dx < 0 ? 1 : -1);
+      }
+    }, { passive: true });
+  })();
+
+  // Performance do Dia (igual AppSheet): dia da planilha e/ou do
+  // fechamento neste aparelho; campo que a fonte não tem = "—".
   function renderPerformance(dia) {
     var el = $("performance-conteudo");
     if (!dia || !dia.calculado) return;
@@ -541,33 +665,47 @@
         valor + "</strong>" + (detalhe ? '<span class="detalhe">' + detalhe +
         "</span>" : "") + "</div>");
     }
-    var aguardando = '<span class="detalhe">aguardando abertura</span>';
+    var aguardando = "—";
     L.push('<p class="detalhe">' + esc(dia.data.split("-").reverse().join("/")) +
+      (dia.fonte === "planilha" ? " · da planilha 2027 (DIÁRIO)" :
+        dia.fonte === "planilha+aparelho" ? " · planilha 2027 + fechamento neste aparelho" : "") +
       (dia.linhaGravada ? " · ✅ gravado na planilha 2027 (Respostas_App, linha " +
-        esc(dia.linhaGravada) + ")" : "") + "</p>");
-    if (metas.metaDiaria > 0) {
-      var pctMeta = (c.brutoTotal / metas.metaDiaria) * 100;
+        esc(dia.linhaGravada) + ")" : "") +
+      (c.avaliacao ? " · " + esc(c.avaliacao) : "") + "</p>");
+    var metaDoDia = c.metaDiariaDia > 0 ? c.metaDiariaDia : metas.metaDiaria;
+    if (metaDoDia > 0 && c.brutoTotal !== null && c.brutoTotal !== undefined) {
+      var pctMeta = (c.brutoTotal / metaDoDia) * 100;
       L.push('<div class="cartao destaque"><span class="rotulo">Status da meta do dia</span>' +
         '<strong class="numero-grande">' + (c.brutoTotal >= metas.metaDiaria
-          ? "Meta batida 🎉" : "Faltaram " + reais(metas.metaDiaria - c.brutoTotal)) +
+          ? "Meta batida 🎉" : "Faltaram " + reais(metaDoDia - c.brutoTotal)) +
         '</strong><div class="barra-meta"><div style="width:' +
         Math.min(100, pctMeta) + '%"></div></div><span class="detalhe">' +
-        reais(c.brutoTotal) + " de " + reais(metas.metaDiaria) + " (" +
+        reais(c.brutoTotal) + " de " + reais(metaDoDia) + " (" +
         num(pctMeta, 0) + "%)</span></div>");
     }
     L.push('<div class="grade">');
-    cartao("Bruto total", reais(c.brutoTotal),
-      "Uber " + reais(c.brutoUber) + " + 99 " + reais(c.bruto99) +
-      (c.bonusMissao > 0 ? " + bônus " + reais(c.bonusMissao) : ""));
+    cartao("Bruto total",
+      c.brutoTotal !== null && c.brutoTotal !== undefined
+        ? reais(c.brutoTotal) : "—",
+      c.brutoUber !== null && c.brutoUber !== undefined &&
+        c.bruto99 !== null && c.bruto99 !== undefined
+        ? "Uber " + reais(c.brutoUber) + " + 99 " + reais(c.bruto99) +
+          (c.bonusMissao > 0 ? " + bônus " + reais(c.bonusMissao) : "")
+        : "detalhe Uber/99 não veio da planilha");
     cartao("R$ por hora (tempo online)",
       c.rHora !== null ? reais(c.rHora) + "/h" : "—",
-      "tempo online " + duracaoTexto(c.msOnline || c.msTrabalhado) +
+      (c.msOnline || c.msTrabalhado
+        ? "tempo online " + duracaoTexto(c.msOnline || c.msTrabalhado)
+        : "tempo online não veio da planilha") +
       (metas.metaHora ? " · meta " + reais(metas.metaHora) + "/h" : ""));
     cartao("Km do dia", c.km !== null ? num(c.km, 0) + " km" : aguardando,
-      c.km !== null ? "odômetro " + c.odoInicial + " → " + c.odoFinal : "");
+      c.odoInicial !== null && c.odoInicial !== undefined &&
+        c.odoFinal !== null && c.odoFinal !== undefined
+        ? "odômetro " + num(c.odoInicial, 0) + " → " + num(c.odoFinal, 0) : "");
     cartao("R$ por km bruto", c.rKm !== null ? reais(c.rKm) + "/km" : aguardando,
       metas.metaKm ? "meta média " + reais(metas.metaKm) + "/km" : "");
-    cartao("Corridas", c.corridas,
+    cartao("Corridas",
+      c.corridas !== null && c.corridas !== undefined ? num(c.corridas, 0) : "—",
       c.rCorrida !== null ? reais(c.rCorrida) + " por corrida" : "");
     cartao("Custo energia rodado",
       c.custoRodado != null ? reais(c.custoRodado) : aguardando,
@@ -575,9 +713,15 @@
     cartao("Custo abastecido (recargas)",
       c.custoAbastecido != null ? reais(c.custoAbastecido)
         : (c.carregouHoje ? "—" : "não carregou hoje"),
-      c.qtdKwh ? num(c.qtdKwh, 1) + " kWh em " + c.qtdRecargas + " recarga(s)" : "",
+      c.qtdKwh ? num(c.qtdKwh, 1) + " kWh" +
+        (c.qtdRecargas ? " em " + c.qtdRecargas + " recarga(s)" : "") : "",
       "despesa");
-    if (metas.custoFixoDia > 0 && c.custoRodado != null) {
+    if (c.lucroLimpoPlanilha !== null && c.lucroLimpoPlanilha !== undefined) {
+      cartao("Lucro limpo do dia", reais(c.lucroLimpoPlanilha),
+        "da planilha 2027 (DIÁRIO)" +
+        (c.custoFixoDiaPlanilha > 0
+          ? " · custo fixo do dia " + reais(c.custoFixoDiaPlanilha) : ""));
+    } else if (metas.custoFixoDia > 0 && c.custoRodado != null) {
       cartao("Lucro limpo do dia",
         reais(c.brutoTotal - c.custoRodado - metas.custoFixoDia),
         "bruto − energia − custo fixo do dia " + reais(metas.custoFixoDia));
@@ -587,28 +731,38 @@
         "parcial: custo fixo do dia ainda não vem da planilha");
     }
     cartao("Bateria inicial → final",
-      (c.batInicial !== null ? c.batInicial + "%" : "aguardando abertura") +
-        " → " + (c.batFinal !== null ? c.batFinal + "%" : "—"),
+      (c.batInicial !== null && c.batInicial !== undefined
+        ? num(c.batInicial, 0) + "%" : "—") +
+        " → " + (c.batFinal !== null && c.batFinal !== undefined
+          ? num(c.batFinal, 0) + "%" : "—"),
       c.batGastaPct !== null ? "gastou " + num(c.batGastaPct, 0) + "% no dia" : "");
     cartao("kWh gastos rodando",
       c.kwhGastos != null ? num(c.kwhGastos, 1) + " kWh" : aguardando,
       c.desempenhoKmKwh !== null
         ? "desempenho " + num(c.desempenhoKmKwh, 1) + " km/kWh" : "");
-    cartao("Clima", "tarde " + (c.climaTarde || "—") + " · noite " + (c.climaNoite || "—"), "");
-    cartao("Resumo de horários",
+    if (c.climaTarde || c.climaNoite) {
+      cartao("Clima", "tarde " + (c.climaTarde || "—") +
+        " · noite " + (c.climaNoite || "—"), "");
+    }
+    if (reg.turno1Inicio) cartao("Resumo de horários",
       horaDeISO(reg.turno1Inicio) + "–" + horaDeISO(reg.turno1Fim) +
       (reg.turno2Inicio ? " · " + horaDeISO(reg.turno2Inicio) + "–" +
         horaDeISO(reg.turno2Fim) : ""),
       "turnos " + duracaoTexto(c.msTrabalhado) + " · online " +
       duracaoTexto(c.msOnline || c.msTrabalhado));
     L.push("</div>");
-    // Progresso semana (histórico local) e mês (planilha + hoje).
-    var hist = lerHistorico();
-    var semana = hist.slice(-7).reduce(function (s, d) {
-      return s + (d.calculado ? d.calculado.brutoTotal : 0); }, 0);
+    // Progresso semana (dias fechados até o dia exibido, planilha +
+    // aparelho) e mês (planilha).
+    var diasAteAqui = diasPerformance().filter(function (d) {
+      return d.data <= dia.data;
+    });
+    var semana = diasAteAqui.slice(-7).reduce(function (s, d) {
+      return s + (d.calculado && d.calculado.brutoTotal
+        ? d.calculado.brutoTotal : 0); }, 0);
     L.push('<div class="grade">');
-    cartao("Progresso da semana (neste aparelho)", reais(semana),
-      "últimos " + Math.min(7, hist.length) + " dia(s) fechado(s) aqui" +
+    cartao("Progresso da semana", reais(semana),
+      "últimos " + Math.min(7, diasAteAqui.length) +
+      " dia(s) fechado(s) até este dia" +
       (metas.metaDiaria ? " · meta 7 dias " + reais(metas.metaDiaria * 7) : ""));
     if (jan && metas.metaMensal > 0) {
       var brutoMes = Math.max(jan.bruto, jan.bruto + 0);
@@ -748,7 +902,7 @@
     atualizarTempoMeta();
     var hist = lerHistorico();
     mostrarResumoDia(hist.length ? hist[hist.length - 1] : null);
-    renderPerformance(hist.length ? hist[hist.length - 1] : null);
+    renderPerformanceNavegacao();
   }
 
   $("botao-iniciar").addEventListener("click", function () {
@@ -1014,6 +1168,8 @@
       // Pós-fechamento igual AppSheet: abre a Performance do Dia.
       // Dia sem trabalho fica na Hoje, com o resumo do registro.
       if (!reg.naoTrabalhou) {
+        performanceDataSelecionada = reg.data;
+        renderPerformanceNavegacao();
         document.querySelector('.abas button[data-tela="performance"]').click();
       }
     }).catch(function (e) {
