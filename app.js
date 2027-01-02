@@ -7,10 +7,21 @@
 (function () {
   "use strict";
 
-  function reais(v) {
-    return "R$ " + v.toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  // Arredonda meio pra cima como a planilha: 38.955 (float
+  // 38.954999...) tem que virar R$ 38,96, não 38,95 do toFixed.
+  function arredonda(v, casas) {
+    var f = Math.pow(10, casas);
+    return Math.round((Math.abs(v) + 1e-9) * f) / f * (v < 0 ? -1 : 1);
   }
-  function num(v, casas) { return v.toFixed(casas).replace(".", ","); }
+  function reais(v) {
+    var n = arredonda(v, 2);
+    return (n < 0 ? "-R$ " : "R$ ") +
+      Math.abs(n).toFixed(2).replace(".", ",")
+        .replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  }
+  function num(v, casas) {
+    return arredonda(v, casas).toFixed(casas).replace(".", ",");
+  }
   function $(id) { return document.getElementById(id); }
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
@@ -48,12 +59,14 @@
       String(d.getSeconds()).padStart(2, "0");
   }
   function duracaoTexto(ms) {
-    var s = Math.max(0, Math.floor(ms / 1000));
+    var s = Math.max(0, Math.round(ms / 1000));
     var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), seg = s % 60;
     return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(seg).padStart(2, "0");
   }
   function campoNumero(id) {
-    var v = parseFloat(String($(id).value).replace(",", "."));
+    var t = String($(id).value).trim();
+    if (t.indexOf(",") >= 0) t = t.replace(/\./g, "").replace(",", ".");
+    var v = parseFloat(t);
     return isFinite(v) ? v : null;
   }
   // Clima da tarde/noite: botões Sol/Nublado/Chuva/Temporal, um por
@@ -332,7 +345,7 @@
         "na planilha. Ganhos, corridas e tempo zerados.</p>");
       if (c.km !== null) {
         linhas.push("<p>Km rodados no dia: " + num(c.km, 0) + " km (odômetro " +
-          c.odoInicial + " → " + c.odoFinal + ")</p>");
+          inteiroFmt(c.odoInicial) + " → " + inteiroFmt(c.odoFinal) + ")</p>");
       }
       if (c.custoTotalEnergia !== null) {
         linhas.push("<p class=\"despesa\">Custo total de energia: " +
@@ -348,7 +361,7 @@
     linhas.push("<p><strong>Bruto total: " + reais(c.brutoTotal) + "</strong> (Uber " +
       reais(c.brutoUber) + " + 99 " + reais(c.bruto99) +
       (c.bonusMissao > 0 ? " + bônus de missão " + reais(c.bonusMissao) : "") +
-      ") · " + c.corridas + " corridas</p>");
+      ") · " + inteiroFmt(c.corridas) + " corridas</p>");
     if (c.climaTarde || c.climaNoite) {
       linhas.push("<p>Clima: tarde " + esc(c.climaTarde || "—") +
         " · noite " + esc(c.climaNoite || "—") + "</p>");
@@ -363,12 +376,12 @@
       duracaoTexto(c.msTrabalhado) + "</p>");
     if (c.carregouHoje) {
       var detalheRecargas = (c.recargas || []).map(function (r, i) {
-        return (i + 1) + "ª: " + (r.qtdKwh ? num(r.qtdKwh, 1) + " kWh" : "? kWh") +
+        return (i + 1) + "ª: " + (r.qtdKwh ? num(r.qtdKwh, 2) + " kWh" : "? kWh") +
           (r.precoKwh ? " a " + reais(r.precoKwh) + "/kWh" : "");
       }).join(" · ");
       linhas.push("<p>Carregou hoje: Sim · " +
         (c.qtdRecargas === 2 ? "2 recargas" : "1 recarga") +
-        (c.qtdKwh ? " · " + num(c.qtdKwh, 1) + " kWh no total" : "") +
+        (c.qtdKwh ? " · " + num(c.qtdKwh, 2) + " kWh no total" : "") +
         (detalheRecargas ? "<br><span class=\"detalhe\">" +
           detalheRecargas + "</span>" : "") + "</p>");
     }
@@ -380,12 +393,12 @@
         "(odômetro do último fechamento). Sem ele não invento número.</p>");
     } else {
       linhas.push("<p class=\"detalhe\">Km do dia: informe o odômetro final " +
-        "(último fechamento: " + c.odoInicial + " km).</p>");
+        "(último fechamento: " + inteiroFmt(c.odoInicial) + " km).</p>");
     }
     if (c.desempenhoKmKwh !== null) {
-      linhas.push("<p>Desempenho do carro: <strong>" + num(c.desempenhoKmKwh, 1) +
-        " km/kWh</strong> (" + num(c.kwh, 1) + " kWh consumidos, bateria " +
-        c.batInicial + "% → " + c.batFinal + "%)</p>");
+      linhas.push("<p>Desempenho do carro: <strong>" + num(c.desempenhoKmKwh, 2) +
+        " km/kWh</strong> (" + num(c.kwh, 2) + " kWh consumidos, bateria " +
+        num(c.batInicial, 1) + "% → " + num(c.batFinal, 1) + "%)</p>");
     } else if (c.carregouNoDia) {
       linhas.push("<p class=\"detalhe\">Desempenho: carregou no meio do dia, então a " +
         "variação da bateria não mede o consumo — não invento esse número.</p>");
@@ -424,13 +437,13 @@
     var meta = dadosPlanilha.metas.metaDiaria;
     var brutoPlanilha = dadosPlanilha.hoje ? dadosPlanilha.hoje.bruto : 0;
     var bruto = Math.max(brutoLocal || 0, brutoPlanilha);
-    var pct = meta > 0 ? Math.min(100, (bruto / meta) * 100) : 0;
+    var pct = meta > 0 ? (bruto / meta) * 100 : 0;
     $("hoje-meta").textContent = reais(meta);
-    $("hoje-barra").style.width = pct + "%";
-    $("hoje-pct").textContent = num(pct, 0) + "% da meta";
+     $("hoje-barra").style.width = Math.min(100, pct) + "%";
+    $("hoje-pct").textContent = num(pct, 1) + "% da meta";
     if (bruto > 0) {
       $("hoje-progresso").textContent = reais(bruto) + " de " + reais(meta) +
-        " (" + num(pct, 0) + "%)" +
+        " (" + num(pct, 1) + "%)" +
         (bruto < meta ? " · faltam " + reais(meta - bruto) : " · meta batida 🎉");
     } else {
       $("hoje-progresso").textContent = "Nada registrado ainda hoje. Meta diária de janeiro: " +
@@ -477,7 +490,7 @@
     var pct = metaMs > 0 ? Math.min(100, (ms / metaMs) * 100) : 0;
     var metaTexto = formatarHorasMeta(metaMs);
     $("hoje-tempo").textContent = formatarHorasMeta(ms);
-    $("hoje-tempo-pct").textContent = num(pct, 0) + "% da meta";
+    $("hoje-tempo-pct").textContent = num(pct, 1) + "% da meta";
     $("hoje-tempo-barra").style.width = pct + "%";
     $("hoje-tempo-detalhe").textContent = ms >= metaMs
       ? "Meta de " + metaTexto + " batida 🎉 · " +
@@ -616,9 +629,13 @@
     lerHistorico().forEach(function (dia) {
       if (!dia || !dia.data || !dia.calculado) return;
       var daPlanilhaDia = porData[dia.data];
-      if (daPlanilhaDia && dia.calculado.lucroLimpoPlanilha == null) {
-        dia.calculado.lucroLimpoPlanilha =
-          daPlanilhaDia.calculado.lucroLimpoPlanilha;
+      if (daPlanilhaDia) {
+        ["lucroLimpoPlanilha", "metaDiariaDia", "avaliacao",
+         "custoFixoDiaPlanilha"].forEach(function (campo) {
+          if (dia.calculado[campo] == null) {
+            dia.calculado[campo] = daPlanilhaDia.calculado[campo];
+          }
+        });
       }
       dia.fonte = daPlanilhaDia ? "planilha+aparelho" : "aparelho";
       porData[dia.data] = dia;
@@ -753,12 +770,12 @@
     if (metaDoDia > 0 && c.brutoTotal !== null && c.brutoTotal !== undefined) {
       var pctMeta = (c.brutoTotal / metaDoDia) * 100;
       L.push('<div class="cartao destaque"><span class="rotulo">Status da meta do dia</span>' +
-        '<strong class="numero-grande">' + (c.brutoTotal >= metas.metaDiaria
+        '<strong class="numero-grande">' + (c.brutoTotal >= metaDoDia
           ? "Meta batida 🎉" : "Faltaram " + reais(metaDoDia - c.brutoTotal)) +
         '</strong><div class="barra-meta"><div style="width:' +
         Math.min(100, pctMeta) + '%"></div></div><span class="detalhe">' +
         reais(c.brutoTotal) + " de " + reais(metaDoDia) + " (" +
-        num(pctMeta, 0) + "%)</span></div>");
+        num(pctMeta, 1) + "%)</span></div>");
     }
     L.push('<div class="grade">');
     cartao("Bruto total",
@@ -778,7 +795,7 @@
     cartao("Km do dia", c.km !== null ? num(c.km, 0) + " km" : aguardando,
       c.odoInicial !== null && c.odoInicial !== undefined &&
         c.odoFinal !== null && c.odoFinal !== undefined
-        ? "odômetro " + num(c.odoInicial, 0) + " → " + num(c.odoFinal, 0) : "");
+        ? "odômetro " + inteiroFmt(c.odoInicial) + " → " + inteiroFmt(c.odoFinal) : "");
     cartao("R$ por km bruto", c.rKm !== null ? reais(c.rKm) + "/km" : aguardando,
       metas.metaKm ? "meta média " + reais(metas.metaKm) + "/km" : "");
     cartao("Corridas",
@@ -800,7 +817,7 @@
       detalheRecargas
         ? detalheRecargas +
           (c.qtdRecargas ? " · " + c.qtdRecargas + " recarga(s)" : "")
-        : c.qtdKwh ? num(c.qtdKwh, 1) + " kWh" +
+        : c.qtdKwh ? num(c.qtdKwh, 2) + " kWh" +
           (c.qtdRecargas ? " em " + c.qtdRecargas + " recarga(s)" : "") : "",
       "despesa");
     if (c.lucroLimpoPlanilha !== null && c.lucroLimpoPlanilha !== undefined) {
@@ -820,20 +837,20 @@
     // Destaque é o gasto do dia (ex.: gastou 55%); inicial → final
     // (37% → 67%) vira só o detalhe menor do cartão.
     var bateriaInicialFinal =
-      (c.batInicial != null ? "inicial " + num(c.batInicial, 0) + "%" : "") +
+      (c.batInicial != null ? "inicial " + num(c.batInicial, 1) + "%" : "") +
       (c.batInicial != null && c.batFinal != null ? " → " : "") +
-      (c.batFinal != null ? "final " + num(c.batFinal, 0) + "%" : "");
+      (c.batFinal != null ? "final " + num(c.batFinal, 1) + "%" : "");
     cartao("Bateria gasta no dia",
       c.batGastaPct != null
         ? (c.batGastaPct >= 0
-          ? "gastou " + num(c.batGastaPct, 0) + "%"
-          : "saldo de +" + num(Math.abs(c.batGastaPct), 0) + "%")
+          ? "gastou " + num(c.batGastaPct, 1) + "%"
+          : "saldo de +" + num(Math.abs(c.batGastaPct), 1) + "%")
         : bateriaInicialFinal || aguardando,
       c.batGastaPct != null ? bateriaInicialFinal : "");
     cartao("kWh gastos rodando",
-      c.kwhGastos != null ? num(c.kwhGastos, 1) + " kWh" : aguardando,
+      c.kwhGastos != null ? num(c.kwhGastos, 2) + " kWh" : aguardando,
       c.desempenhoKmKwh !== null
-        ? "desempenho " + num(c.desempenhoKmKwh, 1) + " km/kWh" : "");
+        ? "desempenho " + num(c.desempenhoKmKwh, 2) + " km/kWh" : "");
     if (c.climaTarde || c.climaNoite) {
       cartao("Clima", "tarde " + esc(c.climaTarde || "—") +
         " · noite " + esc(c.climaNoite || "—"), "");
@@ -875,11 +892,13 @@
       " dia(s) fechado(s) até este dia" +
       (metas.metaDiaria ? " · meta 7 dias " + reais(metas.metaDiaria * 7) : ""));
     if (jan && metas.metaMensal > 0) {
-      var brutoMes = Math.max(jan.bruto, jan.bruto + 0);
+      var brutoMes = diasAteAqui.reduce(function (s, d) {
+        return s + (d.calculado && d.calculado.brutoTotal
+          ? d.calculado.brutoTotal : 0); }, 0);
       var pctMes = (brutoMes / metas.metaMensal) * 100;
       cartao("Progresso do mês", reais(brutoMes),
-        num(pctMes, 0) + "% da meta mensal " + reais(metas.metaMensal) +
-        " · " + jan.diasTrabalhados + " dia(s) trabalhado(s)");
+        num(pctMes, 1) + "% da meta mensal " + reais(metas.metaMensal) +
+        " · " + diasAteAqui.length + " dia(s) trabalhado(s) até este dia");
       var hoje = new Date(dia.data + "T12:00:00");
       var ultimoDia = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate();
       var diasRestantes = ultimoDia - hoje.getDate();
@@ -889,7 +908,7 @@
           ? reais(Math.max(metas.metaDiaria, faltaMes / diasRestantes))
           : reais(metas.metaDiaria),
         diasRestantes > 0 && faltaMes > 0
-          ? "meta diária " + reais(metas.metaDiaria) + " + falta do mês " +
+          ? "maior entre meta diária " + reais(metas.metaDiaria) + " e falta do mês " +
             reais(faltaMes) + " ÷ " + diasRestantes + " dia(s) restantes"
           : "meta diária (mês já coberto ou sem dias restantes)");
     } else {
@@ -1310,6 +1329,17 @@
   });
 
   // ---------- Dados ao vivo ----------
+  function horaEvento(v) {
+    if (typeof v === "number" && isFinite(v) && v > 0) {
+      var f = v > 24 ? v - Math.floor(v) : (v <= 1 ? v : v / 24);
+      var min = Math.round(f * 1440) % 1440;
+      return String(Math.floor(min / 60)).padStart(2, "0") + ":" +
+        String(min % 60).padStart(2, "0");
+    }
+    var t = String(v == null ? "" : v).trim();
+    var iso = t.match(/T(\d{2}):(\d{2})/);
+    return iso ? iso[1] + ":" + iso[2] : t;
+  }
   function htmlEvento(e, comData) {
     var data = e.Data.split("-").reverse().join("/");
     var top = e.Pico && /top/i.test(e.Pico)
@@ -1322,9 +1352,9 @@
       (ponto ? '<br><span class="detalhe">📍 ' + esc(ponto) + "</span>" : "") +
       ((e.Inicio || e.Saida_estimada)
         ? '<br><span class="detalhe">' +
-          (e.Inicio ? "início " + esc(e.Inicio) : "") +
+          (e.Inicio ? "início " + esc(horaEvento(e.Inicio)) : "") +
           (e.Inicio && e.Saida_estimada ? " · " : "") +
-          (e.Saida_estimada ? esc(e.Saida_estimada) : "") +
+          (e.Saida_estimada ? esc(horaEvento(e.Saida_estimada)) : "") +
           (e.Pico && !/top/i.test(e.Pico) ? " · pico " + esc(e.Pico) : "") +
           "</span>" : "") +
       "</p>";
@@ -1354,8 +1384,8 @@
       ? ' <span class="badge-top">TOP</span>' : "";
     var ponto = [e.Local, e.Endereco].filter(Boolean).join(" · ");
     var horarios = [];
-    if (e.Inicio) horarios.push("▶ início " + esc(e.Inicio));
-    if (e.Saida_estimada) horarios.push("🏁 " + esc(e.Saida_estimada));
+    if (e.Inicio) horarios.push("▶ início " + esc(horaEvento(e.Inicio)));
+    if (e.Saida_estimada) horarios.push("🏁 " + esc(horaEvento(e.Saida_estimada)));
     if (e.Pico && !/top/i.test(e.Pico)) horarios.push("pico " + esc(e.Pico));
     return '<div class="evento-cartao' + (top ? " evento-top" : "") + '">' +
       '<p class="evento-nome">' + esc(e.Evento || "Evento") + top + "</p>" +
@@ -1472,15 +1502,31 @@
     if (typeof v === "number" && isFinite(v)) return v;
     var t = textoFlex(v).replace(/[^0-9,.-]/g, "");
     if (!t || t === "-" || t === ".") return null;
+    // String = texto formatado pt-BR ("1.234,56", "40.000" milhar);
+    // número cru da API chega como number e retorna direto acima —
+    // 38.955 number é 38,955 e nunca vira texto aqui (Ranking e
+    // Jornada preservam o valor cru; foi o bug da despesa 38.955).
     if (t.indexOf(",") >= 0) t = t.replace(/\./g, "").replace(",", ".");
     else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
     var n = parseFloat(t);
     return isFinite(n) ? n : null;
   }
   function dataFlex(v) {
+    // Serial da planilha (46031,79 = 08/02/2026 19:07) vira data+hora.
+    if (typeof v === "number" && isFinite(v) && v > 30000) {
+      var dt = new Date(Date.UTC(1899, 11, 30) + v * 86400000);
+      var p2 = function (n) { return String(n).padStart(2, "0"); };
+      var base = p2(dt.getUTCDate()) + "/" + p2(dt.getUTCMonth() + 1) +
+        "/" + dt.getUTCFullYear();
+      return (v % 1) > 0.0001
+        ? base + " " + p2(dt.getUTCHours()) + ":" + p2(dt.getUTCMinutes())
+        : base;
+    }
     var t = textoFlex(v);
-    var iso = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    return iso ? iso[3] + "/" + iso[2] + "/" + iso[1] : t;
+    var iso = t.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
+    return iso ? iso[3] + "/" + iso[2] + "/" + iso[1] +
+      (iso[4] && iso[4] !== "00" || iso[5] && iso[5] !== "00"
+        ? " " + iso[4] + ":" + iso[5] : "") : t;
   }
   // Número da planilha nunca vai cru pra tela: R$ sempre 2 casas,
   // inteiro sem decimal, demais no máximo 2 casas (pt-BR).
@@ -1488,23 +1534,38 @@
     return Math.round(v).toLocaleString("pt-BR");
   }
   function decimalFmt(v, casas) {
-    return v.toLocaleString("pt-BR", {
+    return arredonda(v, casas).toLocaleString("pt-BR", {
       minimumFractionDigits: casas, maximumFractionDigits: casas
     });
   }
   // Tempo: "8:47:00"/"8:47" fica como está; fração de dia (0,365…)
   // ou horas decimais viram h:mm.
-  function tempoFlex(v) {
+  function tempoFlex(v, fracaoDia) {
     var t = textoFlex(v);
     var m = t.match(/^(\d{1,3}):(\d{2})(?::(\d{2}))?$/);
-    if (m) return m[1] + ":" + m[2] + (m[3] ? ":" + m[3] : "");
+    if (m) return m[1] + ":" + m[2];
+    var iso = t.match(/T(\d{2}):(\d{2})/);
+    if (iso && !fracaoDia) return iso[1] + ":" + iso[2];
     var n = numeroFlexGeral(v);
     if (n === null) return t;
-    var horas = n > 0 && n < 2 ? n * 24 : n;
+    var horas = fracaoDia ? (n > 30000 ? (n % 1) * 24 : n * 24)
+      : (n > 30000 ? (n % 1) * 24 : (n > 0 && n < 2 ? n * 24 : n));
     var h = Math.floor(horas);
     var min = Math.round((horas - h) * 60);
     if (min === 60) { h += 1; min = 0; }
     return h + ":" + String(min).padStart(2, "0");
+  }
+  function mesFlex(v) {
+    var meses = ["janeiro","fevereiro","março","abril","maio","junho",
+      "julho","agosto","setembro","outubro","novembro","dezembro"];
+    if (typeof v === "number" && isFinite(v) && v > 30000) {
+      var dt = new Date(Date.UTC(1899, 11, 30) + Math.floor(v) * 86400000);
+      return meses[dt.getUTCMonth()] + "/" + dt.getUTCFullYear();
+    }
+    var t = textoFlex(v);
+    var iso = t.match(/^(\d{4})-(\d{2})/);
+    if (iso) return meses[+iso[2] - 1] + "/" + iso[1];
+    return t;
   }
   // Recorde do Ranking formatado pela categoria: dinheiro em R$
   // (2 casas), km/corridas inteiros, consumo 2 casas, tempo h:mm.
@@ -1528,7 +1589,7 @@
     if (/corrida/.test(cat)) return inteiroFmt(n) + " corridas";
     if (/\bkm\b|quilometr/.test(cat)) return inteiroFmt(n) + " km";
     if (/%|porcent/.test(cat)) {
-      return decimalFmt(n <= 1 ? n * 100 : n, 1) + "%";
+      return decimalFmt(Math.abs(n) <= 1 ? n * 100 : n, 1) + "%";
     }
     if (/lucro|bruto|despesa|ticket|valor|faturamento|ganho|bonus|custo|reais/.test(cat)) {
       return reais(n);
@@ -1558,7 +1619,7 @@
       .filter(function (r) { return r && typeof r === "object"; })
       .map(function (r) {
         return {
-          mes: textoFlex(campoLinha(r, ["mes"])),
+          mes: mesFlex(campoLinha(r, ["mes"])),
           brutoUber: numeroFlexGeral(campoLinha(r, ["bruto uber"])),
           bruto99: numeroFlexGeral(campoLinha(r, ["bruto 99"])),
           brutoTotal: numeroFlexGeral(campoLinha(r, ["bruto total"])),
@@ -1663,14 +1724,14 @@
         }
         return {
           status: textoFlex(campoLinha(r, ["status"])),
-          data: textoFlex(campoLinha(r, ["data e hora", "data"])),
+          data: campoLinha(r, ["data e hora"]),
           codigo: textoFlex(campoLinha(r, ["codigo ctb", "codigo"])),
           descricao: textoFlex(campoLinha(r, ["descricao", "infracao"])),
           gravidade: gravidade,
           pontos: pontos,
           valor: numeroFlexGeral(campoLinha(r, ["valor estimado", "valor"])),
           restantes: textoFlex(campoLinha(r, ["dias restantes", "restantes"])),
-          expiracao: textoFlex(campoLinha(r, ["expiracao", "vencimento"]))
+          expiracao: campoLinha(r, ["expiracao", "vencimento"])
         };
       })
       .filter(function (r) { return r.descricao || r.valor !== null; });
@@ -1723,18 +1784,22 @@
       .filter(function (r) { return r && typeof r === "object"; })
       .map(function (r) {
         return {
-          mes: textoFlex(campoLinha(r, ["mes"])),
+          mes: mesFlex(campoLinha(r, ["mes"])),
           carro: textoFlex(campoLinha(r, ["carro"])),
-          km: numeroFlexGeral(campoLinha(r, ["km rodado", "km"])),
+          km: numeroFlexGeral(campoLinha(r, ["km rodado no mes", "km rodado"])),
           energia: numeroFlexGeral(campoLinha(r,
             ["combustivel energia gasto", "energia gasto", "gasto no mes"])),
           unidade: textoFlex(campoLinha(r, ["unidade"])),
-          custo: numeroFlexGeral(campoLinha(r, ["custo do combustivel", "custo"])),
+          custo: numeroFlexGeral(campoLinha(r, ["custo do combustivel"])),
           precoMedio: numeroFlexGeral(campoLinha(r, ["preco medio"])),
           consumo: numeroFlexGeral(campoLinha(r, ["consumo"])),
           custoKm: numeroFlexGeral(campoLinha(r, ["custo por km"])),
           autonomia: numeroFlexGeral(campoLinha(r, ["autonomia"])),
-          kmPorPct: numeroFlexGeral(campoLinha(r, ["km por %", "km %"]))
+          kmPorPct: (function () {
+            var v = numeroFlexGeral(campoLinha(r, ["km por %"]));
+            var aut = numeroFlexGeral(campoLinha(r, ["autonomia"]));
+            return v !== null ? v : (aut !== null ? aut / 100 : null);
+          })()
         };
       })
       .filter(function (r) {
@@ -1825,9 +1890,11 @@
     function mapLinha(r) {
       return {
         categoria: categoriaLimpa(campoLinha(r, ["categoria"])),
-        recorde: textoFlex(campoLinha(r,
-          ["recorde do ano", "pior do ano", "recorde", "pior", "valor"])),
-        data: textoFlex(campoLinha(r, ["data do recorde", "data"])),
+        // Cru, sem textoFlex: número 38.955 virando texto "38.955"
+        // era relido como milhar (38.955) — o bug da despesa.
+        recorde: campoLinha(r,
+          ["recorde do ano", "pior do ano", "recorde", "pior", "valor"]),
+        data: campoLinha(r, ["data do recorde", "data"]),
         mes: textoFlex(campoLinha(r, ["mes do recorde", "mes"])),
         fonte: textoFlex(campoLinha(r, ["fonte"]))
       };
@@ -1842,7 +1909,8 @@
       }).map(mapLinha).filter(function (r) {
         var chave = chaveNorm(r.categoria).replace(/^\d+ /, "");
         if (!padrao.test(chave)) return false;
-        var ehTempo = /^\d{1,3}:\d{2}(:\d{2})?$/.test(r.recorde);
+        var ehTempo = typeof r.recorde === "string" &&
+          /^\d{1,3}:\d{2}(:\d{2})?$/.test(r.recorde.trim());
         if (!ehTempo && numeroFlexGeral(r.recorde) === null) return false;
         if (vistas[chave]) return false;
         vistas[chave] = true;
@@ -1937,7 +2005,7 @@
       .filter(function (r) { return r && typeof r === "object"; })
       .map(function (r) {
         return {
-          mes: textoFlex(campoLinha(r, ["mes"])),
+          mes: mesFlex(campoLinha(r, ["mes"])),
           diasAtivos: numeroFlexGeral(campoLinha(r, ["dias ativos"])),
           diasParados: numeroFlexGeral(campoLinha(r,
             ["dias nao trabalhados"])),
@@ -1949,8 +2017,8 @@
           corridasDia: numeroFlexGeral(campoLinha(r, ["corridas dia"])),
           valorCorrida: numeroFlexGeral(campoLinha(r,
             ["valor medio da corrida"])),
-          horasDia: textoFlex(campoLinha(r, ["horas diaria"])),
-          horasMes: textoFlex(campoLinha(r, ["horas trabalhadas"])),
+          horasDia: campoLinha(r, ["horas diaria"]),
+          horasMes: campoLinha(r, ["horas trabalhadas"]),
           faturamentoHora: numeroFlexGeral(campoLinha(r,
             ["faturamento por hora"])),
           despesaDia: numeroFlexGeral(campoLinha(r,
@@ -1987,7 +2055,7 @@
        ultimo.faturamentoDia !== null
           ? "faturamento " + reais(ultimo.faturamentoDia) + "/dia" : null,
        ultimo.kmDia !== null
-          ? Math.round(ultimo.kmDia) + " km/dia" : null]
+          ? inteiroFmt(ultimo.kmDia) + " km/dia" : null]
         .filter(Boolean).join(" · ") +
       "</span></div>");
     L.push('<div class="cartao"><span class="rotulo">Mês a mês</span>');
@@ -2003,12 +2071,12 @@
       if (r.faturamentoHora !== null) {
         partes.push(reais(r.faturamentoHora) + "/h");
       }
-      if (r.kmDia !== null) partes.push(Math.round(r.kmDia) + " km/dia");
+      if (r.kmDia !== null) partes.push(inteiroFmt(r.kmDia) + " km/dia");
       if (r.corridasDia !== null) {
         partes.push(num(r.corridasDia, 1) + " corridas/dia");
       }
       if (r.ticket !== null) partes.push("ticket " + reais(r.ticket));
-      if (r.horasMes) partes.push("horas no mês " + esc(tempoFlex(r.horasMes)));
+      if (r.horasMes !== null && r.horasMes !== "") partes.push("horas no mês " + esc(tempoFlex(r.horasMes, true)));
       if (r.despesaDia !== null) {
         partes.push("energia " + reais(r.despesaDia) + "/dia");
       }
@@ -2045,13 +2113,12 @@
     function kmFmt(v) {
       return v === null ? "—" : Math.round(v).toLocaleString("pt-BR") + " km";
     }
-    function dataFmt(v) {
-      var t = texto(v);
-      var iso = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
-      if (iso) return iso[3] + "/" + iso[2] + "/" + iso[1];
-      return t;
-    }
+    function dataFmt(v) { return dataFlex(v); }
     function dataISO(v) {
+      if (typeof v === "number" && isFinite(v) && v > 30000) {
+        return new Date(Date.UTC(1899, 11, 30) +
+          Math.floor(v) * 86400000).toISOString().slice(0, 10);
+      }
       var t = texto(v);
       var iso = t.match(/^(\d{4}-\d{2}-\d{2})/);
       if (iso) return iso[1];
@@ -2064,8 +2131,8 @@
         return {
           limite: numeroFlex(r["Revisão (km)"] != null ? r["Revisão (km)"]
             : (r.limiteKm != null ? r.limiteKm : r.kmLimite)),
-          agendada: texto(r["Data agendada"] || r.dataAgendada),
-          realizada: texto(r["Data realizada"] || r.dataRealizada),
+          agendada: r["Data agendada"] != null ? r["Data agendada"] : r.dataAgendada,
+          realizada: r["Data realizada"] != null ? r["Data realizada"] : r.dataRealizada,
           kmNaRevisao: numeroFlex(r["KM na revisão"] != null
             ? r["KM na revisão"] : r.kmNaRevisao),
           local: texto(r.Local || r.local),
@@ -2074,7 +2141,7 @@
           feito: texto(r["O que foi feito"] || r.oQueFoiFeito),
           custo: numeroFlex(r["Custo (R$)"] != null ? r["Custo (R$)"] : r.custo),
           obs: texto(r["Observações"] || r.observacoes),
-          hora: texto(r.Hora || r.hora)
+          hora: r.Hora != null ? r.Hora : r.hora
         };
       })
       .filter(function (r) { return r.limite > 0 || r.realizada; })
@@ -2109,7 +2176,7 @@
       if (odometro !== null) detalhe.push("odômetro atual " + kmFmt(odometro));
       if (proxima.agendada) {
         detalhe.push("agendada " + esc(dataFmt(proxima.agendada)) +
-          (proxima.hora ? " às " + esc(proxima.hora) : ""));
+          (proxima.hora ? " às " + esc(horaEvento(proxima.hora)) : ""));
       }
       if (proxima.local) detalhe.push(esc(proxima.local));
       L.push('<div class="cartao destaque revisao-proxima">' +
@@ -2214,10 +2281,10 @@
     L.push('<div class="cartao destaque"><span class="rotulo">Meta do mês · progresso</span>' +
       '<strong class="numero-grande">' + reais(jan.bruto) + "</strong>" +
       '<div class="barra-meta"><div style="width:' + Math.min(100, pctMes) +
-      '%"></div></div><span class="detalhe">' + num(pctMes, 0) +
+      '%"></div></div><span class="detalhe">' + num(pctMes, 1) +
       "% da meta mensal de " + reais(metas.metaMensal) + " · " +
       jan.diasTrabalhados + " dia(s) trabalhado(s) · " +
-      num(jan.km, 0) + " km no mês</span></div>");
+      inteiroFmt(jan.km) + " km no mês</span></div>");
     L.push('<div class="grade">');
     cartao("Falta pra meta do mês", falta > 0 ? reais(falta) : "Meta batida 🎉",
       diasRestantes > 0 && falta > 0
@@ -2240,20 +2307,41 @@
       cartao("Lucro limpo do mês", reais(jan.lucroLimpo),
         "do DIÁRIO UBER JAN da planilha", jan.lucroLimpo >= 0 ? "lucro" : "despesa");
     }
+    var fixoDiario = jan.performanceDias && jan.performanceDias.length
+      ? jan.performanceDias[jan.performanceDias.length - 1].custoFixoDia
+      : null;
+    var custoFixoExibir = fixoDiario > 0 ? fixoDiario : metas.custoFixoDia;
     cartao("Custo fixo do dia",
-      metas.custoFixoDia > 0 ? reais(metas.custoFixoDia) : "—",
-      metas.custoFixoDia > 0
-        ? "carro, por dia — entra no lucro limpo do fechamento"
+      custoFixoExibir > 0 ? reais(custoFixoExibir) : "—",
+      custoFixoExibir > 0
+        ? "do DIÁRIO, por dia — é o que entra no lucro limpo"
         : "a planilha ainda não entrega esse valor", "despesa");
     cartao("Meta diária · bruto", reais(metas.metaDiaria),
       reais(metas.metaHora) + "/h · " + reais(metas.metaKm) + "/km média · " +
       Math.round(metas.kmDia) + " km/dia de premissa");
     var rev = d.revisao;
+    if (!rev && Array.isArray(d.revisoes)) {
+      var odoRev = d.odometroAtual > 0 ? d.odometroAtual
+        : (d.ultimoFechamentoPlanilha &&
+           d.ultimoFechamentoPlanilha.odoFinal) || null;
+      var abertasRev = d.revisoes.map(function (r) {
+        return { limite: numeroFlexGeral(campoLinha(r, ["revisao km", "revisao"])),
+                 realizada: textoFlex(campoLinha(r, ["data realizada"])) };
+      }).filter(function (r) {
+        return r.limite > 0 && !r.realizada &&
+          (!odoRev || r.limite > odoRev);
+      }).sort(function (x, y) { return x.limite - y.limite; });
+      if (abertasRev.length) {
+        rev = { kmLimite: inteiroFmt(abertasRev[0].limite),
+          faltamKm: odoRev ? inteiroFmt(abertasRev[0].limite - odoRev) : null };
+      }
+    }
     if (rev) {
       var revTexto = typeof rev === "string" ? rev
-        : [rev.data || rev.Data, rev.local || rev.Local,
-           rev.kmLimite ? "limite " + rev.kmLimite + " km" : null,
-           rev.faltamKm != null ? "faltam " + rev.faltamKm + " km" : null]
+        : [rev.data || rev.Data ? dataFlex(rev.data || rev.Data) : null,
+           rev.local || rev.Local,
+           rev.kmLimite ? "limite " + inteiroFmt(numeroFlexGeral(rev.kmLimite)) + " km" : null,
+           rev.faltamKm != null ? "faltam " + inteiroFmt(numeroFlexGeral(rev.faltamKm)) + " km" : null]
           .filter(Boolean).join(" · ");
       cartao("Próxima revisão", esc(revTexto || "—"), "da planilha 2027");
     } else {
@@ -2288,12 +2376,12 @@
     $("hoje-data").textContent = "Hoje · " + hojeFmt;
 
     $("mes-bruto").textContent = reais(d.janeiro.bruto);
-    $("mes-km").textContent = d.janeiro.km.toLocaleString("pt-BR") + " km";
+    $("mes-km").textContent = inteiroFmt(d.janeiro.km) + " km";
     $("mes-dias").textContent = d.janeiro.diasTrabalhados;
-    var pct = metas.metaMensal > 0 ? Math.min(100, (d.janeiro.bruto / metas.metaMensal) * 100) : 0;
-    $("mes-barra").style.width = pct + "%";
+    var pct = metas.metaMensal > 0 ? (d.janeiro.bruto / metas.metaMensal) * 100 : 0;
+     $("mes-barra").style.width = Math.min(100, pct) + "%";
     $("mes-meta-texto").textContent =
-      num(pct, 0) + "% da meta mensal de " + reais(metas.metaMensal);
+      num(pct, 1) + "% da meta mensal de " + reais(metas.metaMensal);
     $("mes-explicacao").textContent = d.janeiro.comecou
       ? "Números do DIÁRIO UBER JAN da planilha 2027."
       : "Janeiro/2027 está zerado na planilha — o mês começa no primeiro turno de 2027. Dezembro/2026 continua no app e na planilha 2026.";
@@ -2536,9 +2624,9 @@
     // Campos abrem vazios (pedido dele 30/12): só calcula com
     // inicial, alvo e totem preenchidos; preço é opcional e sem
     // ele os custos ficam "—". Nada da carga é persistido.
-    var brutoInicial = $("carga-inicial").value.trim();
-    var brutoAlvo = $("carga-alvo").value.trim();
-    var brutoTotem = $("carga-totem").value.trim();
+    var brutoInicial = $("carga-inicial").value.trim().replace(",", ".");
+    var brutoAlvo = $("carga-alvo").value.trim().replace(",", ".");
+    var brutoTotem = $("carga-totem").value.trim().replace(",", ".");
     var brutoPreco = $("carga-preco").value.trim().replace(",", ".");
     var dividida = $("carga-dividida").checked;
 
@@ -2546,6 +2634,8 @@
         isNaN(parseFloat(brutoInicial)) || isNaN(parseFloat(brutoAlvo)) ||
         isNaN(parseFloat(brutoTotem)) || parseFloat(brutoTotem) <= 0) {
       $("carga-vazio").hidden = false;
+      $("carga-vazio").textContent =
+        "Informe bateria inicial, alvo e totem para calcular.";
       $("carga-tempo").textContent = "—";
       $("carga-termina").textContent = "Termina às —";
       $("carga-potencia").textContent = "— kW";
@@ -2568,6 +2658,15 @@
     var preco = brutoPreco && !isNaN(parseFloat(brutoPreco))
       ? Math.max(0, parseFloat(brutoPreco)) : null;
 
+    if (alvo <= inicial) {
+      $("carga-vazio").hidden = false;
+      $("carga-vazio").textContent =
+        "O alvo precisa ser maior que a bateria inicial.";
+      $("carga-tempo").textContent = "—";
+      $("carga-termina").textContent = "Termina às —";
+      $("carga-aviso-lento").hidden = true;
+      return;
+    }
     var minutos = Math.round(minutosTrecho(inicial, alvo, totem, dividida));
     var energiaBateria = Math.max(0, ((alvo - inicial) / 100) * CAPACIDADE);
     var energia = energiaBateria * 1.15; // kWh que o totem entrega
@@ -2593,12 +2692,13 @@
     $("carga-tempo").textContent = minutos >= 60
       ? Math.floor(minutos / 60) + "h" + String(minutos % 60).padStart(2, "0")
       : minutos + " min";
-    $("carga-kwh").textContent = num(energia, 1) + " kWh";
+    $("carga-kwh").textContent = num(energia, 2) + " kWh";
     $("carga-custo").textContent = custo === null ? "—" : reais(custo);
     $("carga-custo-km").textContent =
       custo !== null && km > 0 ? reais(custo / km) + "/km" : "—";
     $("carga-potencia").textContent = potenciaEstimada + " kW";
-    $("carga-termina").textContent = "Termina às " + horaTermina;
+    $("carga-termina").textContent = "Termina às " + horaTermina +
+      (termina.getDate() !== new Date().getDate() ? " (amanhã)" : "");
     $("carga-rende").textContent = "≈ " + Math.round(km) + " km";
 
     // Barra visual inicial→alvo sobre os trechos da curva:
@@ -2615,8 +2715,8 @@
       var minutosLento = Math.round(
         minutosTrecho(Math.max(85, inicial), alvo, totem, dividida));
       aviso.hidden = false;
-      aviso.textContent = "⚠️ Trecho lento " + Math.max(85, inicial) +
-        "%→" + alvo + "%: ≈ " + minutosLento + " min desse tempo.";
+      aviso.textContent = "⚠️ Trecho lento " + num(Math.max(85, inicial), 1) +
+        "%→" + num(alvo, 1) + "%: ≈ " + minutosLento + " min desse tempo.";
     } else {
       aviso.hidden = true;
       aviso.textContent = "";

@@ -146,9 +146,20 @@
     return cache;
   }
 
-  function numero(v) { return typeof v === "number" && isFinite(v) ? v : 0; }
+  function numero(v) {
+    if (typeof v === "number" && isFinite(v)) return v;
+    if (typeof v !== "string") return 0;
+    var m = v.match(/-?\d[\d.,]*/);
+    if (!m) return 0;
+    var t = m[0].replace(/[.,]+$/, "");
+    if (t.indexOf(",") >= 0) t = t.replace(/\./g, "").replace(",", ".");
+    else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+    var n = parseFloat(t);
+    return isFinite(n) ? n : 0;
+  }
   function numeroOuNull(v) {
-    return typeof v === "number" && isFinite(v) && v > 0 ? v : null;
+    var n = numero(v);
+    return n > 0 ? n : null;
   }
   // Primeiro valor numérico positivo entre chaves possíveis do objeto
   // (a API pode nomear o campo de mais de um jeito).
@@ -163,8 +174,8 @@
   // Bateria pode vir em % (0–100) ou fração (0–1, como o
   // Porcentagem_bateria_final do Respostas_App). Normaliza pra %.
   function percentual(v) {
-    if (typeof v !== "number" || !isFinite(v) || v <= 0) return null;
-    return v <= 1 ? Math.round(v * 100) : v;
+    if (typeof v !== "number" || !isFinite(v) || v < 0) return null;
+    return v <= 1 ? v * 100 : v;
   }
   function primeiroPercentual(obj, chaves) {
     if (!obj) return null;
@@ -224,9 +235,13 @@
         function celulaNumero(v) {
           if (typeof v === "number" && isFinite(v)) return v;
           if (typeof v !== "string") return null;
-          var t = v.replace(/[^0-9,.-]/g, "");
-          if (!t || t === "-" || t === "." || t === ",") return null;
+          // Primeiro número do texto: célula G é "24,5 kw de 55% da
+          // capacidade" — concatenar os dois dava 24,555 kWh.
+          var m = v.match(/-?\d[\d.,]*/);
+          if (!m) return null;
+          var t = m[0].replace(/[.,]+$/, "");
           if (t.indexOf(",") >= 0) t = t.replace(/\./g, "").replace(",", ".");
+          else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
           var n = parseFloat(t);
           return isFinite(n) ? n : null;
         }
@@ -252,16 +267,20 @@
         // (pode ser negativo); sem número, null e a tela mostra "—".
         var diasDiario = [];
         linhas.forEach(function (l) {
-          brutoMes += numero(l[2]);
-          kmMes += numero(l[4]);
-          lucroMes += numero(l[11]);
-          if (numero(l[2]) > 0 || numero(l[4]) > 0) {
+          // Só dia trabalhado entra nas somas do mês: dia futuro tem
+          // lucro limpo negativo (custo fixo sem bruto) e somar tudo
+          // dava -R$ 7.616,03 na Inteligência em vez de R$ 98,13.
+          var brutoDia = celulaNumero(l[2]) || 0;
+          var kmDiaSoma = celulaNumero(l[4]) || 0;
+          if (brutoDia > 0 || kmDiaSoma > 0) {
+            brutoMes += brutoDia;
+            kmMes += kmDiaSoma;
+            lucroMes += celulaNumero(l[11]) || 0;
             diasTrabalhados++;
             diasDiario.push({
               data: l[1].slice(0, 10),
-              bruto: typeof l[2] === "number" && isFinite(l[2]) ? l[2] : null,
-              lucroLimpo: typeof l[11] === "number" && isFinite(l[11])
-                ? l[11] : null
+              bruto: celulaNumero(l[2]),
+              lucroLimpo: celulaNumero(l[11])
             });
           }
         });
@@ -600,7 +619,13 @@
           jornada: Array.isArray(r.jornada) ? r.jornada : null,
           odometroAtual: primeiroNumero(r,
             ["odometroAtual", "odometro", "odoAtual"]),
-          eventos: (r.eventos || []).filter(function (e) { return e && e.Data >= hojeISO; })
+          eventos: (r.eventos || []).map(function (e) {
+            if (!e) return e;
+            var copia = {};
+            for (var k in e) copia[k] = e[k];
+            copia.Data = dataFechamento(e.Data) || e.Data;
+            return copia;
+          }).filter(function (e) { return e && e.Data >= hojeISO; })
             .sort(function (a, b) { return a.Data < b.Data ? -1 : 1; })
         };
         salvarCacheLocal(resultado);
@@ -623,8 +648,9 @@
       // no teste): coage e tira "%"/vírgula de qualquer campo numérico.
       function numPost(v) {
         if (v === null || v === undefined || v === "") return null;
-        var n = typeof v === "number" ? v
-          : parseFloat(String(v).replace("%", "").replace(",", "."));
+        var t = String(v).replace("%", "").trim();
+        if (t.indexOf(",") >= 0) t = t.replace(/\./g, "").replace(",", ".");
+        var n = typeof v === "number" ? v : parseFloat(t);
         return isFinite(n) ? n : null;
       }
       // Horas: internamente são horas decimais (8,783 = 8:47) e a

@@ -2,7 +2,7 @@
 // atualização de código com aviso: a versão nova fica "waiting"
 // (NÃO entra sozinha) até o app mandar SKIP_WAITING pelo toque no
 // aviso "Nova versão disponível · atualizar".
-var CACHE = "motorista-eletrico-v28";
+var CACHE = "motorista-eletrico-v29";
 var ARQUIVOS = [
   "./",
   "./index.html",
