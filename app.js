@@ -1793,11 +1793,15 @@
     el.innerHTML = L.join("");
   }
 
-  // Ranking: só recordes do ano + piores do ano (inverso).
-  // Mês a mês removido a pedido do Andrébp (confuso no app).
-  // API: ranking={ano:[cab. linha 5], piores:[mesmo formato]}.
-  // A aba Ranking da Jornada ainda não tem bloco de piores;
-  // quando a API entregar ranking.piores, a seção acende sozinha.
+  // Ranking: só recordes do ano + piores do ano (inverso), 10 cada.
+  // API: ranking={ano:[cab. linha 5], piores:[cab. linha 145]}.
+  // ATENÇÃO: apiLinhas_ lê TODAS as linhas abaixo do cabeçalho, então
+  // ranking.ano traz também o bloco mês a mês (cab. linha 18) e as
+  // notas da aba, remapeados nas colunas do ano (categoria vira o mês,
+  // recorde vira o texto da categoria...). Por isso o filtro é por
+  // lista branca: categoria de recorde começa com maior/menor/melhor/
+  // pior/mais/menos e o valor é número ou tempo — linha de mês/nota
+  // não passa. E corta em 10, que é o tamanho do bloco.
   function renderRanking(d) {
     var el = $("ranking-conteudo");
     if (!el || !d) return;
@@ -1817,14 +1821,20 @@
       };
     }
     function filtrar(linhas) {
+      var vistas = {};
       return linhas.filter(function (r) {
         return r && typeof r === "object";
       }).map(mapLinha).filter(function (r) {
-        return r.categoria && r.recorde &&
-          !/^categoria do desempenho$/i.test(r.categoria) &&
-          !/^(recorde|pior) do ano$/i.test(r.recorde) &&
-          !/^mes$/i.test(r.mes);
-      });
+        if (!/^(maior|menor|melhor|pior|mais|menos)\b/i.test(r.categoria)) {
+          return false;
+        }
+        var ehTempo = /^\d{1,3}:\d{2}(:\d{2})?$/.test(r.recorde);
+        if (!ehTempo && numeroFlexGeral(r.recorde) === null) return false;
+        var chave = chaveNorm(r.categoria);
+        if (vistas[chave]) return false;
+        vistas[chave] = true;
+        return true;
+      }).slice(0, 10);
     }
     var linhasAno = filtrar(ano);
     var linhasPiores = filtrar(pioresBruto);
@@ -1837,63 +1847,72 @@
         "mostrado aqui até a ligação ficar pronta.");
       return;
     }
-    function itemRanking(r, classe) {
-      var partes = [];
-      if (r.data) partes.push(esc(dataFlex(r.data)));
-      if (r.mes) partes.push(esc(r.mes));
-      if (r.fonte) partes.push(esc(r.fonte));
-      return '<div class="ranking-item ' + classe + '">' +
+    function iconeRanking(categoria) {
+      var cat = chaveNorm(categoria);
+      if (/lucro/.test(cat)) return "🏆";
+      if (/valor km|por km/.test(cat)) return "🛣️";
+      if (/bruto|faturamento/.test(cat)) return "💰";
+      if (/valor hora|por hora/.test(cat)) return "⏱️";
+      if (/consumo|km kwh/.test(cat)) return "🔋";
+      if (/tempo|online/.test(cat)) return "🕐";
+      if (/ticket/.test(cat)) return "🎟️";
+      if (/corrida/.test(cat)) return "🚗";
+      if (/despesa|custo/.test(cat)) return "⚡";
+      if (/\bkm\b/.test(cat)) return "📍";
+      return "⭐";
+    }
+    function cartaoRanking(r, posicao, classe) {
+      var meta = [];
+      if (r.data) meta.push(esc(dataFlex(r.data)));
+      if (r.mes) meta.push(esc(r.mes));
+      return '<article class="ranking-card ' + classe +
+        (posicao === 1 ? " ranking-card-topo" : "") + '">' +
+        '<div class="ranking-card-cab">' +
+        '<span class="ranking-posicao">' + posicao + "º</span>" +
+        '<span class="ranking-icone" aria-hidden="true">' +
+        iconeRanking(r.categoria) + "</span></div>" +
         '<span class="ranking-categoria">' + esc(r.categoria) +
         "</span>" +
         '<strong class="ranking-valor">' +
         esc(recordeFmt(r.categoria, r.recorde)) + "</strong>" +
-        (partes.length
-          ? '<span class="detalhe">' + partes.join(" · ") + "</span>"
+        (meta.length
+          ? '<span class="ranking-meta">' + meta.join(" · ") + "</span>"
           : "") +
-        "</div>";
+        "</article>";
+    }
+    function secaoRanking(titulo, subtitulo, linhas, classe) {
+      var html = '<section class="ranking-secao ' + classe + '">' +
+        '<div class="ranking-secao-cab">' +
+        '<h2 class="ranking-secao-titulo">' + titulo + "</h2>" +
+        '<p class="ranking-secao-sub">' + subtitulo + "</p></div>" +
+        '<div class="ranking-grade">';
+      linhas.forEach(function (r, i) {
+        html += cartaoRanking(r, i + 1, classe);
+      });
+      return html + "</div></section>";
     }
     var L = [];
-    var lucro = linhasAno.filter(function (r) {
-      return /lucro/i.test(r.categoria);
-    })[0] || linhasAno[0];
-    if (lucro) {
-      L.push('<div class="cartao destaque ranking-destaque">' +
-        '<span class="rotulo">🏆 Maior lucro líquido do ano</span>' +
-        '<strong class="numero-grande">' +
-        esc(recordeFmt(lucro.categoria, lucro.recorde)) +
-        "</strong>" +
-        '<span class="detalhe">' +
-        [lucro.data ? esc(dataFlex(lucro.data)) : null,
-         lucro.mes ? esc(lucro.mes) : null]
-          .filter(Boolean).join(" · ") +
-        "</span></div>");
-    }
     if (linhasAno.length) {
-      L.push('<div class="cartao ranking-cartao">' +
-        '<span class="rotulo ranking-rotulo">🥇 Recordes do ano</span>');
-      linhasAno.forEach(function (r) {
-        L.push(itemRanking(r, "ranking-item-ano"));
-      });
-      L.push("</div>");
+      L.push(secaoRanking("🥇 Recordes do ano",
+        "Os melhores dias de 2027, categoria por categoria.",
+        linhasAno, "ranking-ano"));
     }
     if (linhasPiores.length) {
-      L.push('<div class="cartao ranking-cartao ranking-piores">' +
-        '<span class="rotulo ranking-rotulo-piores">' +
-        "📉 Piores do ano</span>");
-      linhasPiores.forEach(function (r) {
-        L.push(itemRanking(r, "ranking-item-pior"));
-      });
-      L.push("</div>");
+      L.push(secaoRanking("📉 Piores do ano",
+        "O inverso: os dias mais fracos de 2027.",
+        linhasPiores, "ranking-piores"));
     } else if (linhasAno.length) {
-      L.push('<div class="cartao ranking-cartao ranking-piores">' +
-        '<span class="rotulo ranking-rotulo-piores">' +
-        "📉 Piores do ano</span>" +
-        '<p class="detalhe">O inverso dos recordes — menor ' +
-        "lucro, menor R$/km, menor bruto — entra aqui assim " +
-        "que a planilha entregar esse bloco.</p></div>");
+      L.push('<section class="ranking-secao ranking-piores">' +
+        '<div class="ranking-secao-cab">' +
+        '<h2 class="ranking-secao-titulo">📉 Piores do ano</h2>' +
+        '<p class="ranking-secao-sub">O inverso dos recordes — ' +
+        "menor lucro, menor R$/km, menor bruto — entra aqui " +
+        "assim que a planilha entregar esse bloco.</p></div>" +
+        "</section>");
     }
-    L.push('<p class="detalhe">Da aba Ranking da Jornada da ' +
-      "planilha 2027, calculada dos diários.</p>");
+    L.push('<p class="detalhe ranking-fonte">Da aba Ranking da ' +
+      "Jornada da planilha 2027, calculada dos diários — só dias " +
+      "trabalhados entram.</p>");
     el.innerHTML = L.join("");
   }
 

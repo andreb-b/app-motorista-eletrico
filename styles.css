@@ -593,38 +593,85 @@ body.carregando .hoje-meta-grande { animation: selo-pulso 1.2s ease-in-out infin
 }
 .multas-destaque .numero-grande { color: #fbbf24; }
 
-.ranking-destaque { border-color: rgba(245,197,66,.55); }
-.ranking-destaque .numero-grande { color: #f5c542; }
-
-/* Ranking premium preto + dourado: números grandes e legíveis */
-.ranking-destaque {
-  background: linear-gradient(145deg, #111827, #1f2937);
-  border-color: rgba(245,197,66,.65);
-  box-shadow: 0 10px 28px rgba(0,0,0,.35);
+/* Ranking premium preto + dourado: grade de cartões, valor grande.
+   Recordes em dourado, piores em vermelho suave. */
+#ranking-conteudo { display: flex; flex-direction: column; gap: 18px; }
+.ranking-secao {
+  background: linear-gradient(165deg, #0b1220, #111827 55%, #1a2233);
+  border: 1px solid rgba(245, 197, 66, 0.45);
+  border-radius: 20px;
+  padding: 18px 16px 16px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
 }
-.ranking-destaque .numero-grande { font-size: 52px; line-height: 1.05; }
-.ranking-cartao {
-  background: linear-gradient(160deg, #0b1220, #111827 55%, #1a2233);
-  border: 1px solid rgba(245,197,66,.45);
-  box-shadow: 0 10px 28px rgba(0,0,0,.30);
+.ranking-secao.ranking-piores { border-color: rgba(248, 113, 113, 0.45); }
+.ranking-secao-cab { margin-bottom: 14px; }
+.ranking-secao-titulo {
+  margin: 0; font-size: 21px; font-weight: 800; line-height: 1.25;
+  color: #f5c542;
 }
-.ranking-piores { border-color: rgba(248,113,113,.45); }
-.ranking-rotulo { color: #f5c542; font-size: 14px; }
-.ranking-rotulo-piores { color: #fca5a5; font-size: 14px; }
-.ranking-item {
-  display: flex; flex-direction: column; gap: 1px;
-  padding: 14px 0 12px;
-  border-top: 1px solid rgba(245,197,66,.22);
+.ranking-piores .ranking-secao-titulo { color: #fca5a5; }
+.ranking-secao-sub {
+  margin: 3px 0 0; font-size: 14px; line-height: 1.45;
+  color: var(--texto-suave);
 }
-.ranking-piores .ranking-item { border-top-color: rgba(248,113,113,.22); }
-.ranking-categoria { font-size: 16px; font-weight: 700; line-height: 1.35; }
+.ranking-grade {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.ranking-card {
+  display: flex; flex-direction: column; gap: 4px;
+  min-width: 0;
+  background: linear-gradient(160deg, rgba(31, 41, 55, 0.95),
+    rgba(17, 24, 39, 0.95));
+  border: 1px solid rgba(245, 197, 66, 0.28);
+  border-top: 3px solid rgba(245, 197, 66, 0.75);
+  border-radius: 16px;
+  padding: 13px 14px 12px;
+}
+.ranking-piores .ranking-card {
+  border-color: rgba(248, 113, 113, 0.28);
+  border-top-color: rgba(248, 113, 113, 0.75);
+}
+/* 1º lugar (maior/menor lucro) ocupa a linha inteira, número maior */
+.ranking-card-topo {
+  grid-column: 1 / -1;
+  padding: 16px 18px 14px;
+  background: linear-gradient(145deg, #1f2937, #111827 60%, #0b1220);
+  border-color: rgba(245, 197, 66, 0.6);
+}
+.ranking-piores .ranking-card-topo { border-color: rgba(248, 113, 113, 0.6); }
+.ranking-card-cab {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 2px;
+}
+.ranking-posicao {
+  font-size: 12px; font-weight: 800; letter-spacing: 0.05em;
+  color: #111827; background: #f5c542;
+  border-radius: 999px; padding: 2px 9px;
+}
+.ranking-piores .ranking-posicao { background: #f87171; }
+.ranking-icone { font-size: 19px; line-height: 1; }
+.ranking-categoria {
+  font-size: 13px; font-weight: 700; line-height: 1.35;
+  letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--texto-suave);
+  overflow-wrap: break-word;
+}
+.ranking-card-topo .ranking-categoria { font-size: 14px; }
 .ranking-valor {
-  font-size: 34px; font-weight: 800; line-height: 1.12;
-  letter-spacing: .01em; color: #f5c542;
+  font-size: clamp(22px, 6vw, 30px); font-weight: 800; line-height: 1.12;
+  letter-spacing: 0.01em; color: #f5c542;
+  overflow-wrap: break-word;
 }
-.ranking-item-pior .ranking-valor { color: #fca5a5; }
-.ranking-item .detalhe { font-size: 14px; }
+.ranking-card-topo .ranking-valor { font-size: 46px; line-height: 1.05; }
+.ranking-piores .ranking-valor { color: #fca5a5; }
+.ranking-meta { font-size: 13px; color: var(--texto-suave); }
+.ranking-fonte { margin: 0 2px; }
 @media (min-width: 640px) {
-  .ranking-valor { font-size: 38px; }
-  .ranking-destaque .numero-grande { font-size: 60px; }
+  .ranking-grade { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ranking-card-topo { grid-column: 1 / -1; }
+  .ranking-valor { font-size: 32px; }
+  .ranking-card-topo .ranking-valor { font-size: 54px; }
+  .ranking-secao { padding: 22px 20px 20px; }
 }
