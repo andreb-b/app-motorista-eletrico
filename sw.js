@@ -1,5 +1,5 @@
 // Service worker: offline básico (cache dos arquivos do app).
-var CACHE = "motorista-eletrico-v16";
+var CACHE = "motorista-eletrico-v18";
 var ARQUIVOS = [
   "./",
   "./index.html",

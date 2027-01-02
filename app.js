@@ -535,7 +535,13 @@
   var performanceDataSelecionada = null;
   function diaPlanilhaPerformance(d) {
     return {
-      data: d.data, fonte: "planilha", registro: {},
+      data: d.data, fonte: "planilha",
+      registro: {
+        turno1Inicio: d.turno1Inicio || null,
+        turno1Fim: d.turno1Fim || null,
+        turno2Inicio: d.turno2Inicio || null,
+        turno2Fim: d.turno2Fim || null
+      },
       calculado: {
         brutoTotal: d.bruto, brutoUber: d.brutoUber, bruto99: d.bruto99,
         bonusMissao: d.bonusMissao || 0,
@@ -548,17 +554,57 @@
         custoAbastecido: d.valorAbastecido,
         carregouHoje: d.abasteceu === true ||
           (d.kwhAbastecido || 0) > 0,
-        qtdKwh: d.kwhAbastecido, qtdRecargas: null,
+        qtdKwh: d.kwhAbastecido, qtdRecargas: d.qtdRecargas || null,
+        recargas: Array.isArray(d.recargas) ? d.recargas : [],
         lucroLimpoPlanilha: d.lucroLimpo,
         custoFixoDiaPlanilha: d.custoFixoDia,
         metaDiariaDia: d.metaDiariaDia,
         avaliacao: d.avaliacao,
-        batInicial: null, batFinal: d.bateriaFinal,
+        batInicial: d.bateriaInicial != null ? d.bateriaInicial : null,
+        batFinal: d.bateriaFinal,
         batGastaPct: d.bateriaGastaPct,
         kwhGastos: d.kwhRodados, desempenhoKmKwh: d.mediaKmKwh,
-        climaTarde: null, climaNoite: null, lucroParcial: null
+        climaTarde: d.climaTarde || null, climaNoite: d.climaNoite || null,
+        lucroParcial: null
       }
     };
+  }
+  // Merge do fechamento do Respostas_App (API `fechamentos`, já
+  // normalizado em data.js) por data: clima, horários dos turnos e
+  // recargas entram onde faltam — nunca sobrescrevem o registro
+  // deste aparelho. Sem o campo na API, não faz nada.
+  function aplicarFechamentoPerformance(dia, fechamento) {
+    if (!dia || !fechamento) return;
+    dia.registro = dia.registro || {};
+    dia.calculado = dia.calculado || {};
+    var reg = dia.registro, c = dia.calculado;
+    if (!reg.turno1Inicio) reg.turno1Inicio = fechamento.turno1Inicio || null;
+    if (!reg.turno1Fim) reg.turno1Fim = fechamento.turno1Fim || null;
+    if (!reg.turno2Inicio) reg.turno2Inicio = fechamento.turno2Inicio || null;
+    if (!reg.turno2Fim) reg.turno2Fim = fechamento.turno2Fim || null;
+    if (!c.climaTarde) c.climaTarde = fechamento.climaTarde || null;
+    if (!c.climaNoite) c.climaNoite = fechamento.climaNoite || null;
+    if (c.qtdRecargas == null && fechamento.qtdRecargas != null) {
+      c.qtdRecargas = fechamento.qtdRecargas;
+    }
+    if ((!Array.isArray(c.recargas) || !c.recargas.length) &&
+        Array.isArray(fechamento.recargas) && fechamento.recargas.length) {
+      c.recargas = fechamento.recargas;
+    }
+    if (Array.isArray(c.recargas) && c.recargas.length) {
+      var qtdKwh = c.recargas.reduce(function (soma, recarga) {
+        return soma + (recarga.qtdKwh || 0);
+      }, 0);
+      var valor = c.recargas.reduce(function (soma, recarga) {
+        return soma + (recarga.precoKwh && recarga.qtdKwh
+          ? recarga.precoKwh * recarga.qtdKwh : 0);
+      }, 0);
+      if (c.qtdKwh == null && qtdKwh > 0) c.qtdKwh = qtdKwh;
+      if (c.custoAbastecido == null && valor > 0) c.custoAbastecido = valor;
+      if (qtdKwh > 0) c.carregouHoje = true;
+    }
+    dia.temFechamentoPlanilha = true;
+    if (dia.fonte === "aparelho") dia.fonte = "planilha+aparelho";
   }
   function diasPerformance() {
     var porData = {};
@@ -577,7 +623,36 @@
       dia.fonte = daPlanilhaDia ? "planilha+aparelho" : "aparelho";
       porData[dia.data] = dia;
     });
-    return Object.keys(porData).sort().map(function (k) { return porData[k]; });
+    var fechamentos = dadosPlanilha && Array.isArray(dadosPlanilha.fechamentos)
+      ? dadosPlanilha.fechamentos : [];
+    fechamentos.forEach(function (fechamento) {
+      if (fechamento && porData[fechamento.data]) {
+        aplicarFechamentoPerformance(porData[fechamento.data], fechamento);
+      }
+    });
+    var dias = Object.keys(porData).sort().map(function (k) {
+      return porData[k];
+    });
+    // Bateria inicial que faltar: final do dia fechado anterior; no
+    // primeiro dia, a abertura da planilha (ex.: 37% em 01/01).
+    dias.forEach(function (dia, indice) {
+      var c = dia.calculado || {};
+      if (c.batInicial != null) return;
+      if (indice > 0 && dias[indice - 1].calculado &&
+          dias[indice - 1].calculado.batFinal != null) {
+        c.batInicial = dias[indice - 1].calculado.batFinal;
+      } else if (indice === 0 && dadosPlanilha && dadosPlanilha.abertura &&
+          dadosPlanilha.abertura.bateriaFinal != null &&
+          dadosPlanilha.abertura.data) {
+        var diaSeguinteAbertura = new Date(
+          dadosPlanilha.abertura.data + "T12:00:00Z");
+        diaSeguinteAbertura.setUTCDate(diaSeguinteAbertura.getUTCDate() + 1);
+        if (dia.data === diaSeguinteAbertura.toISOString().slice(0, 10)) {
+          c.batInicial = dadosPlanilha.abertura.bateriaFinal;
+        }
+      }
+    });
+    return dias;
   }
   function renderPerformanceNavegacao() {
     var dias = diasPerformance();
@@ -667,7 +742,9 @@
     }
     var aguardando = "—";
     L.push('<p class="detalhe">' + esc(dia.data.split("-").reverse().join("/")) +
-      (dia.fonte === "planilha" ? " · da planilha 2027 (DIÁRIO)" :
+      (dia.fonte === "planilha"
+        ? " · da planilha 2027 (DIÁRIO" +
+          (dia.temFechamentoPlanilha ? " + Respostas_App" : "") + ")" :
         dia.fonte === "planilha+aparelho" ? " · planilha 2027 + fechamento neste aparelho" : "") +
       (dia.linhaGravada ? " · ✅ gravado na planilha 2027 (Respostas_App, linha " +
         esc(dia.linhaGravada) + ")" : "") +
@@ -710,11 +787,21 @@
     cartao("Custo energia rodado",
       c.custoRodado != null ? reais(c.custoRodado) : aguardando,
       c.custoPorKm !== null ? reais(c.custoPorKm) + "/km" : "", "despesa");
+    var detalheRecargas = (Array.isArray(c.recargas) ? c.recargas : [])
+      .filter(function (recarga) {
+        return recarga && (recarga.qtdKwh || recarga.precoKwh);
+      }).map(function (recarga) {
+        return (recarga.qtdKwh ? num(recarga.qtdKwh, 2) + " kWh" : "kWh —") +
+          (recarga.precoKwh ? " × " + reais(recarga.precoKwh) + "/kWh" : "");
+      }).join(" · ");
     cartao("Custo abastecido (recargas)",
       c.custoAbastecido != null ? reais(c.custoAbastecido)
         : (c.carregouHoje ? "—" : "não carregou hoje"),
-      c.qtdKwh ? num(c.qtdKwh, 1) + " kWh" +
-        (c.qtdRecargas ? " em " + c.qtdRecargas + " recarga(s)" : "") : "",
+      detalheRecargas
+        ? detalheRecargas +
+          (c.qtdRecargas ? " · " + c.qtdRecargas + " recarga(s)" : "")
+        : c.qtdKwh ? num(c.qtdKwh, 1) + " kWh" +
+          (c.qtdRecargas ? " em " + c.qtdRecargas + " recarga(s)" : "") : "",
       "despesa");
     if (c.lucroLimpoPlanilha !== null && c.lucroLimpoPlanilha !== undefined) {
       cartao("Lucro limpo do dia", reais(c.lucroLimpoPlanilha),
@@ -730,26 +817,49 @@
         c.lucroParcial != null ? reais(c.lucroParcial) : aguardando,
         "parcial: custo fixo do dia ainda não vem da planilha");
     }
-    cartao("Bateria inicial → final",
-      (c.batInicial !== null && c.batInicial !== undefined
-        ? num(c.batInicial, 0) + "%" : "—") +
-        " → " + (c.batFinal !== null && c.batFinal !== undefined
-          ? num(c.batFinal, 0) + "%" : "—"),
-      c.batGastaPct !== null ? "gastou " + num(c.batGastaPct, 0) + "% no dia" : "");
+    // Destaque é o gasto do dia (ex.: gastou 55%); inicial → final
+    // (37% → 67%) vira só o detalhe menor do cartão.
+    var bateriaInicialFinal =
+      (c.batInicial != null ? "inicial " + num(c.batInicial, 0) + "%" : "") +
+      (c.batInicial != null && c.batFinal != null ? " → " : "") +
+      (c.batFinal != null ? "final " + num(c.batFinal, 0) + "%" : "");
+    cartao("Bateria gasta no dia",
+      c.batGastaPct != null
+        ? (c.batGastaPct >= 0
+          ? "gastou " + num(c.batGastaPct, 0) + "%"
+          : "saldo de +" + num(Math.abs(c.batGastaPct), 0) + "%")
+        : bateriaInicialFinal || aguardando,
+      c.batGastaPct != null ? bateriaInicialFinal : "");
     cartao("kWh gastos rodando",
       c.kwhGastos != null ? num(c.kwhGastos, 1) + " kWh" : aguardando,
       c.desempenhoKmKwh !== null
         ? "desempenho " + num(c.desempenhoKmKwh, 1) + " km/kWh" : "");
     if (c.climaTarde || c.climaNoite) {
-      cartao("Clima", "tarde " + (c.climaTarde || "—") +
-        " · noite " + (c.climaNoite || "—"), "");
+      cartao("Clima", "tarde " + esc(c.climaTarde || "—") +
+        " · noite " + esc(c.climaNoite || "—"), "");
     }
-    if (reg.turno1Inicio) cartao("Resumo de horários",
-      horaDeISO(reg.turno1Inicio) + "–" + horaDeISO(reg.turno1Fim) +
-      (reg.turno2Inicio ? " · " + horaDeISO(reg.turno2Inicio) + "–" +
-        horaDeISO(reg.turno2Fim) : ""),
-      "turnos " + duracaoTexto(c.msTrabalhado) + " · online " +
-      duracaoTexto(c.msOnline || c.msTrabalhado));
+    if (reg.turno1Inicio) {
+      function faixaTurno(inicio, fim) {
+        return horaDeISO(inicio) + "–" + (fim ? horaDeISO(fim) : "—");
+      }
+      var turnosCompletos = reg.turno1Inicio && reg.turno1Fim &&
+        (!reg.turno2Inicio || reg.turno2Fim);
+      var detalheHorarios = [];
+      if (turnosCompletos && window.CalculoDia) {
+        detalheHorarios.push("turnos " + duracaoTexto(
+          window.CalculoDia.duracaoTurnosMs(reg)));
+      }
+      var msOnlineHorarios = c.msOnline != null ? c.msOnline
+        : (dia.fonte !== "aparelho" ? c.msTrabalhado : null);
+      if (msOnlineHorarios != null) {
+        detalheHorarios.push("online " + duracaoTexto(msOnlineHorarios));
+      }
+      cartao("Resumo de horários",
+        faixaTurno(reg.turno1Inicio, reg.turno1Fim) +
+        (reg.turno2Inicio
+          ? " · " + faixaTurno(reg.turno2Inicio, reg.turno2Fim) : ""),
+        detalheHorarios.join(" · "));
+    }
     L.push("</div>");
     // Progresso semana (dias fechados até o dia exibido, planilha +
     // aparelho) e mês (planilha).
@@ -1330,6 +1440,173 @@
       "Só entram dias com bruto ou km registrados.</p></div>";
   }
 
+  // Revisão: aba Revisões da planilha (campo revisoes, linhas por
+  // cabeçalho: "Revisão (km)", "Data agendada", "Data realizada",
+  // "KM na revisão", Local, Consultor, Protocolo, "O que foi feito",
+  // "Custo (R$)", Observações, Hora). Sem o campo = em construção,
+  // nenhum número inventado. Odômetro atual: campo da API ou último
+  // fechamento já conhecido.
+  function renderRevisao(d) {
+    var el = $("revisao-conteudo");
+    if (!el || !d) return;
+    function texto(v) {
+      return v === null || v === undefined ? "" : String(v).trim();
+    }
+    function numeroFlex(v) {
+      if (typeof v === "number" && isFinite(v)) return v;
+      var t = texto(v).replace(/[^0-9,.-]/g, "");
+      if (!t) return null;
+      if (t.indexOf(",") >= 0) t = t.replace(/\./g, "").replace(",", ".");
+      else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+      var n = parseFloat(t);
+      return isFinite(n) ? n : null;
+    }
+    function kmFmt(v) {
+      return v === null ? "—" : Math.round(v).toLocaleString("pt-BR") + " km";
+    }
+    function dataFmt(v) {
+      var t = texto(v);
+      var iso = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (iso) return iso[3] + "/" + iso[2] + "/" + iso[1];
+      return t;
+    }
+    function dataISO(v) {
+      var t = texto(v);
+      var iso = t.match(/^(\d{4}-\d{2}-\d{2})/);
+      if (iso) return iso[1];
+      var br = t.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+      return br ? br[3] + "-" + br[2] + "-" + br[1] : null;
+    }
+    var linhas = (Array.isArray(d.revisoes) ? d.revisoes : [])
+      .filter(function (r) { return r && typeof r === "object"; })
+      .map(function (r) {
+        return {
+          limite: numeroFlex(r["Revisão (km)"] != null ? r["Revisão (km)"]
+            : (r.limiteKm != null ? r.limiteKm : r.kmLimite)),
+          agendada: texto(r["Data agendada"] || r.dataAgendada),
+          realizada: texto(r["Data realizada"] || r.dataRealizada),
+          kmNaRevisao: numeroFlex(r["KM na revisão"] != null
+            ? r["KM na revisão"] : r.kmNaRevisao),
+          local: texto(r.Local || r.local),
+          consultor: texto(r.Consultor || r.consultor),
+          protocolo: texto(r.Protocolo || r.protocolo),
+          feito: texto(r["O que foi feito"] || r.oQueFoiFeito),
+          custo: numeroFlex(r["Custo (R$)"] != null ? r["Custo (R$)"] : r.custo),
+          obs: texto(r["Observações"] || r.observacoes),
+          hora: texto(r.Hora || r.hora)
+        };
+      })
+      .filter(function (r) { return r.limite > 0 || r.realizada; })
+      .sort(function (a, b) { return (a.limite || 0) - (b.limite || 0); });
+    if (!linhas.length) {
+      el.innerHTML = '<div class="cartao">' +
+        '<span class="rotulo">Em construção</span>' +
+        '<p class="detalhe">A próxima revisão: km limite, quantos km ' +
+        'faltam, ritmo e o histórico das revisões feitas.</p>' +
+        '<p class="detalhe">A planilha ainda não entrega a aba Revisões ' +
+        'pra esta tela — por enquanto, esses dados continuam na ' +
+        'planilha 2027. Nenhum número é mostrado aqui até a ligação ' +
+        'ficar pronta.</p></div>';
+      return;
+    }
+    var odometro = (typeof d.odometroAtual === "number" && d.odometroAtual > 0)
+      ? d.odometroAtual
+      : (d.ultimoFechamentoPlanilha && d.ultimoFechamentoPlanilha.odoFinal) || null;
+    var feitas = linhas.filter(function (r) { return r.realizada; });
+    var abertas = linhas.filter(function (r) { return !r.realizada && r.limite > 0; });
+    var proxima = null;
+    for (var i = 0; i < abertas.length; i++) {
+      if (!odometro || abertas[i].limite > odometro) { proxima = abertas[i]; break; }
+    }
+    if (!proxima && abertas.length) proxima = abertas[abertas.length - 1];
+    var L = [];
+    if (proxima) {
+      var faltam = odometro !== null ? proxima.limite - odometro : null;
+      var pct = odometro !== null && proxima.limite > 0
+        ? Math.min(100, Math.max(0, (odometro / proxima.limite) * 100)) : null;
+      var detalhe = [];
+      if (odometro !== null) detalhe.push("odômetro atual " + kmFmt(odometro));
+      if (proxima.agendada) {
+        detalhe.push("agendada " + esc(dataFmt(proxima.agendada)) +
+          (proxima.hora ? " às " + esc(proxima.hora) : ""));
+      }
+      if (proxima.local) detalhe.push(esc(proxima.local));
+      L.push('<div class="cartao destaque revisao-proxima">' +
+        '<span class="rotulo">Próxima revisão · limite ' +
+        kmFmt(proxima.limite) + '</span>' +
+        '<strong class="numero-grande">' +
+        (faltam === null ? kmFmt(proxima.limite)
+          : faltam > 0 ? "faltam " + kmFmt(faltam) : "limite atingido") +
+        '</strong>' +
+        (pct !== null ? '<div class="barra-meta"><div style="width:' +
+          pct + '%"></div></div>' : "") +
+        (detalhe.length ? '<span class="detalhe">' +
+          detalhe.join(" · ") + '</span>' : "") + '</div>');
+      // Ritmo: com data agendada, km/dia até lá; sem data, estimativa
+      // pela premissa de km/dia da meta (rotulada como premissa).
+      var ritmo = null;
+      var isoAgendada = dataISO(proxima.agendada);
+      if (faltam > 0 && isoAgendada) {
+        var dias = Math.round((new Date(isoAgendada + "T12:00:00") -
+          new Date(hojeISO() + "T12:00:00")) / 86400000);
+        if (dias > 0) {
+          ritmo = { valor: kmFmt(faltam / dias) + "/dia",
+            detalhe: "pra chegar no limite até " +
+              esc(dataFmt(proxima.agendada)) + " (" + dias + " dia(s))" };
+        }
+      }
+      if (!ritmo && faltam > 0 && d.metas && d.metas.kmDia > 0) {
+        ritmo = { valor: "≈ " + Math.ceil(faltam / d.metas.kmDia) + " dias",
+          detalhe: "no ritmo da premissa da meta (" +
+            Math.round(d.metas.kmDia) + " km/dia) — estimativa, " +
+            "não é data marcada" };
+      }
+      L.push('<div class="grade">');
+      L.push('<div class="cartao"><span class="rotulo">Janela ideal</span>' +
+        '<strong>' + kmFmt(proxima.limite - 900) + " a " +
+        kmFmt(proxima.limite - 400) + '</strong>' +
+        '<span class="detalhe">entre 900 e 400 km antes do limite</span></div>');
+      if (ritmo) {
+        L.push('<div class="cartao"><span class="rotulo">Ritmo</span>' +
+          '<strong>' + ritmo.valor + '</strong>' +
+          '<span class="detalhe">' + ritmo.detalhe + '</span></div>');
+      }
+      L.push('</div>');
+      var seguintes = abertas.filter(function (r) {
+        return r.limite > proxima.limite;
+      });
+      if (seguintes.length) {
+        L.push('<div class="cartao"><span class="rotulo">Depois dela</span>' +
+          '<p class="detalhe">' + seguintes.map(function (r) {
+            return kmFmt(r.limite);
+          }).join(" · ") + '</p></div>');
+      }
+    }
+    if (feitas.length) {
+      L.push('<div class="cartao"><span class="rotulo">Histórico · ' +
+        feitas.length + ' feita(s)</span>');
+      feitas.slice().reverse().forEach(function (r) {
+        var titulo = [r.limite ? "Revisão " + kmFmt(r.limite) : "Revisão",
+          dataFmt(r.realizada)].filter(Boolean).join(" · ");
+        var partes = [];
+        if (r.kmNaRevisao !== null) partes.push("feita com " + kmFmt(r.kmNaRevisao));
+        if (r.custo !== null) partes.push(reais(r.custo));
+        if (r.local) partes.push(esc(r.local));
+        if (r.consultor) partes.push("consultor " + esc(r.consultor));
+        if (r.protocolo) partes.push("protocolo " + esc(r.protocolo));
+        L.push('<div class="revisao-historico-item"><strong>' +
+          esc(titulo) + '</strong>' +
+          (partes.length ? '<span class="detalhe">' +
+            partes.join(" · ") + '</span>' : "") +
+          (r.feito ? '<span class="detalhe">' + esc(r.feito) + '</span>' : "") +
+          (r.obs ? '<span class="detalhe">' + esc(r.obs) + '</span>' : "") +
+          '</div>');
+      });
+      L.push('<p class="detalhe">Da aba Revisões da planilha 2027.</p></div>');
+    }
+    el.innerHTML = L.join("");
+  }
+
   // Inteligência: resumo estratégico só com o que a API já entrega
   // (metas, janeiro, custo fixo, revisão se vier). Sem dado = diz que
   // não tem, nunca inventa número.
@@ -1443,6 +1720,7 @@
     renderEventos(d.eventos);
     renderEventosTela(d.eventos);
     renderDiario(d);
+    renderRevisao(d);
     renderInteligencia(d);
     // Preço de energia replicado da base (abertura/último fechamento)
     // se o registro já estava aberto antes dos dados chegarem.

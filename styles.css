@@ -549,3 +549,17 @@ body.carregando .hoje-meta-grande { animation: selo-pulso 1.2s ease-in-out infin
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
   text-align: center; align-items: center; padding: 28px 18px; gap: 8px;
 }
+
+/* Revisão: próxima em destaque + histórico (aba Revisões via API) */
+#revisao-conteudo { display: flex; flex-direction: column; gap: 12px; }
+.revisao-proxima {
+  background: linear-gradient(160deg, rgba(15, 58, 99, 0.95), rgba(11, 42, 74, 0.9));
+  border-color: rgba(74, 222, 128, 0.45);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25), 0 0 18px rgba(74, 222, 128, 0.15);
+}
+.revisao-proxima .numero-grande { color: var(--verde-claro); }
+.revisao-historico-item {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 10px 0; border-top: 1px solid rgba(125, 211, 252, 0.18);
+}
+.revisao-historico-item strong { font-size: 17px; }

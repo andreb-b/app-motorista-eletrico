@@ -268,6 +268,23 @@
         // 25 corridas, 26 bateria final %, 27 % gasta,
         // 28 ticket médio, 29 meta diária do dia. Coluna que a API
         // não entregar vira null e a tela mostra "—".
+        // Bateria inicial de cada dia = bateria final do dia anterior
+        // no diário. No primeiro dia ela vem da abertura (preenchida
+        // mais abaixo, quando a abertura já foi lida).
+        var bateriaInicialPorData = {};
+        var bateriaFinalAnterior = null;
+        var linhasOrdenadas = linhas.slice().sort(function (a, b) {
+          return a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0;
+        });
+        linhasOrdenadas.forEach(function (l) {
+          if (bateriaFinalAnterior !== null) {
+            bateriaInicialPorData[l[1].slice(0, 10)] = bateriaFinalAnterior;
+          }
+          var bateriaFinalLinha = percentual(celulaNumero(l[26]));
+          if (bateriaFinalLinha !== null) {
+            bateriaFinalAnterior = bateriaFinalLinha;
+          }
+        });
         var performanceDias = [];
         linhas.forEach(function (l) {
           var bruto = celulaNumero(l[2]);
@@ -300,6 +317,7 @@
             abasteceu: typeof l[24] === "string"
               ? /sim/i.test(l[24]) : null,
             corridas: celulaNumero(l[25]),
+            bateriaInicial: bateriaInicialPorData[l[1].slice(0, 10)] || null,
             // % pode vir fração (0,67) ou número (67): normaliza.
             bateriaFinal: percentual(celulaNumero(l[26])),
             bateriaGastaPct: (function () {
@@ -312,6 +330,133 @@
         });
         performanceDias.sort(function (a, b) {
           return a.data < b.data ? -1 : a.data > b.data ? 1 : 0;
+        });
+
+        // Fechamentos do Respostas_App (campo novo da API): clima,
+        // horários dos turnos e detalhe das recargas, que o DIÁRIO
+        // não tem. Se a API ainda não entregar `fechamentos`, fica
+        // lista vazia e nada muda nas telas.
+        function dataFechamento(v) {
+          if (typeof v === "number" && isFinite(v) && v > 30000) {
+            // Serial de data da planilha (dias desde 30/12/1899).
+            return new Date(Date.UTC(1899, 11, 30) +
+              Math.floor(v) * 86400000).toISOString().slice(0, 10);
+          }
+          if (typeof v !== "string") return null;
+          var t = v.trim();
+          var iso = /^(\d{4}-\d{2}-\d{2})/.exec(t);
+          if (iso) return iso[1];
+          var br = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(t);
+          return br ? br[3] + "-" + br[2] + "-" + br[1] : null;
+        }
+        function horaFechamento(dataISO, v) {
+          if (!dataISO || v === null || v === undefined || v === "") {
+            return null;
+          }
+          var h = null, m = 0, s = 0, achou;
+          if (typeof v === "number" && isFinite(v) && v > 0) {
+            // Fração de dia (0,55 = 13:12) ou serial com hora.
+            var fracao = v > 24 ? v - Math.floor(v) : (v <= 1 ? v : v / 24);
+            var segundos = Math.round(fracao * 86400) % 86400;
+            h = Math.floor(segundos / 3600);
+            m = Math.floor((segundos % 3600) / 60);
+            s = segundos % 60;
+          } else if (typeof v === "string") {
+            achou = /(?:T|\s)(\d{1,2}):([0-5]\d)(?::([0-5]\d))?/.exec(v) ||
+              /^(\d{1,2}):([0-5]\d)(?::([0-5]\d))?$/.exec(v.trim()) ||
+              /^(\d{1,2})h([0-5]?\d)?$/.exec(v.trim());
+            if (!achou) return null;
+            h = parseInt(achou[1], 10);
+            m = parseInt(achou[2] || "0", 10);
+            s = parseInt(achou[3] || "0", 10);
+          } else {
+            return null;
+          }
+          if (h === null || h < 0 || h > 23) return null;
+          function dois(n) { return String(n).padStart(2, "0"); }
+          return dataISO + "T" + dois(h) + ":" + dois(m) + ":" + dois(s);
+        }
+        function climaFechamento(v) {
+          if (typeof v !== "string") return null;
+          var t = v.trim().toLowerCase();
+          var validos = {
+            sol: "Sol", nublado: "Nublado",
+            chuva: "Chuva", temporal: "Temporal"
+          };
+          return validos[t] || null;
+        }
+        function numeroPositivoOuNull(v) {
+          var n = celulaNumero(v);
+          return n !== null && n > 0 ? n : null;
+        }
+        var fechamentos = (Array.isArray(r.fechamentos)
+          ? r.fechamentos : []).map(function (f) {
+          if (!f || typeof f !== "object") return null;
+          var data = dataFechamento(f.data);
+          if (!data) return null;
+          var recargas = [
+            { precoKwh: numeroPositivoOuNull(f.precoKwh1),
+              qtdKwh: numeroPositivoOuNull(f.qtdKwh1) },
+            { precoKwh: numeroPositivoOuNull(f.precoKwh2),
+              qtdKwh: numeroPositivoOuNull(f.qtdKwh2) }
+          ].filter(function (recarga) {
+            return recarga.precoKwh !== null || recarga.qtdKwh !== null;
+          });
+          var qtdRecargas = numeroPositivoOuNull(f.qtdRecargas);
+          qtdRecargas = qtdRecargas === null
+            ? (recargas.length || null) : Math.round(qtdRecargas);
+          if (qtdRecargas !== null) recargas = recargas.slice(0, qtdRecargas);
+          return {
+            data: data,
+            turno1Inicio: horaFechamento(data, f.horaInicioT1),
+            turno1Fim: horaFechamento(data, f.horaFimT1),
+            turno2Inicio: horaFechamento(data, f.horaInicioT2),
+            turno2Fim: horaFechamento(data, f.horaFimT2),
+            climaTarde: climaFechamento(f.climaTarde),
+            climaNoite: climaFechamento(f.climaNoite),
+            qtdRecargas: qtdRecargas,
+            recargas: recargas,
+            precoKwh1: numeroPositivoOuNull(f.precoKwh1),
+            qtdKwh1: numeroPositivoOuNull(f.qtdKwh1),
+            precoKwh2: numeroPositivoOuNull(f.precoKwh2),
+            qtdKwh2: numeroPositivoOuNull(f.qtdKwh2)
+          };
+        }).filter(function (f) { return f !== null; })
+          .sort(function (a, b) {
+            return a.data < b.data ? -1 : a.data > b.data ? 1 : 0;
+          });
+        // Merge por data nos dias da Performance (a tela também
+        // reaplica por cima do histórico local, sem sobrescrever o
+        // que o aparelho já tem).
+        var fechamentoPorData = {};
+        fechamentos.forEach(function (f) { fechamentoPorData[f.data] = f; });
+        performanceDias.forEach(function (dia) {
+          var f = fechamentoPorData[dia.data];
+          dia.climaTarde = f ? f.climaTarde : null;
+          dia.climaNoite = f ? f.climaNoite : null;
+          dia.turno1Inicio = f ? f.turno1Inicio : null;
+          dia.turno1Fim = f ? f.turno1Fim : null;
+          dia.turno2Inicio = f ? f.turno2Inicio : null;
+          dia.turno2Fim = f ? f.turno2Fim : null;
+          dia.qtdRecargas = f ? f.qtdRecargas : null;
+          dia.recargas = f ? f.recargas : [];
+          if (!f) return;
+          var qtdKwhRecargas = f.recargas.reduce(function (soma, recarga) {
+            return soma + (recarga.qtdKwh || 0);
+          }, 0);
+          var valorRecargas = f.recargas.reduce(function (soma, recarga) {
+            return soma + (recarga.precoKwh && recarga.qtdKwh
+              ? recarga.precoKwh * recarga.qtdKwh : 0);
+          }, 0);
+          if (dia.kwhAbastecido === null && qtdKwhRecargas > 0) {
+            dia.kwhAbastecido = qtdKwhRecargas;
+          }
+          if (dia.valorAbastecido === null && valorRecargas > 0) {
+            dia.valorAbastecido = valorRecargas;
+          }
+          if (dia.abasteceu === null && f.qtdRecargas > 0) {
+            dia.abasteceu = true;
+          }
         });
 
         // Base do dia vinda da planilha, em ordem de recência:
@@ -350,6 +495,14 @@
         if (abertura && !abertura.odoFinal &&
             abertura.bateriaFinal === null && !abertura.precoEnergia) {
           abertura = null; // abertura ainda não lançada (células vazias)
+        }
+        // Primeiro dia do diário: bateria inicial é a da abertura
+        // (fechamento de 31/12/2026), ex.: 37% → 67% em 01/01.
+        if (abertura && abertura.bateriaFinal !== null &&
+            performanceDias.length && linhasOrdenadas.length &&
+            performanceDias[0].data === linhasOrdenadas[0][1].slice(0, 10) &&
+            performanceDias[0].bateriaInicial === null) {
+          performanceDias[0].bateriaInicial = abertura.bateriaFinal;
         }
 
         var ultimoBruto = r.ultimoFechamento || null;
@@ -416,9 +569,15 @@
             lucroLimpo: numero(linhaHoje[11])
           } : null,
           ultimoFechamentoPlanilha: ultimoFechamentoPlanilha,
+          fechamentos: fechamentos,
           abertura: abertura,
           ultimoFechamento: ultimoFechamento,
-          revisao: r.revisao || r.proximaRevisao || r.revisoes || null,
+          revisao: r.revisao || r.proximaRevisao || null,
+          // Aba Revisões (linhas por cabeçalho) + odômetro atual, se a
+          // API entregar; ausentes = null e a tela diz que não tem.
+          revisoes: Array.isArray(r.revisoes) ? r.revisoes : null,
+          odometroAtual: primeiroNumero(r,
+            ["odometroAtual", "odometro", "odoAtual"]),
           eventos: (r.eventos || []).filter(function (e) { return e && e.Data >= hojeISO; })
             .sort(function (a, b) { return a.Data < b.Data ? -1 : 1; })
         };
