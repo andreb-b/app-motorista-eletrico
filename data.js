@@ -576,6 +576,11 @@
           // Aba Revisões (linhas por cabeçalho) + odômetro atual, se a
           // API entregar; ausentes = null e a tela diz que não tem.
           revisoes: Array.isArray(r.revisoes) ? r.revisoes : null,
+          // Abas Imposto de Renda / Multas / Desempenho e Autonomia
+          // (linhas por cabeçalho); ausentes = null, tela explica.
+          imposto: Array.isArray(r.imposto) ? r.imposto : null,
+          multas: Array.isArray(r.multas) ? r.multas : null,
+          desempenho: Array.isArray(r.desempenho) ? r.desempenho : null,
           odometroAtual: primeiroNumero(r,
             ["odometroAtual", "odometro", "odoAtual"]),
           eventos: (r.eventos || []).filter(function (e) { return e && e.Data >= hojeISO; })

@@ -1440,6 +1440,301 @@
       "Só entram dias com bruto ou km registrados.</p></div>";
   }
 
+  // ---- Telas do menu Mais ligadas nas abas da planilha via API ----
+  // imposto (Imposto de Renda), multas (Multas), desempenho
+  // (Desempenho e Autonomia do Carro): linhas por cabeçalho.
+  // Cabeçalho varia (emoji, "(R$)", acento): casa por trecho normalizado.
+  function chaveNorm(k) {
+    return String(k).toLowerCase().normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9%]+/g, " ").trim();
+  }
+  function campoLinha(linha, trechos) {
+    if (!linha || typeof linha !== "object") return null;
+    var chaves = Object.keys(linha);
+    for (var t = 0; t < trechos.length; t++) {
+      for (var i = 0; i < chaves.length; i++) {
+        if (chaveNorm(chaves[i]).indexOf(trechos[t]) >= 0) {
+          var v = linha[chaves[i]];
+          if (v !== null && v !== undefined && String(v).trim() !== "") return v;
+        }
+      }
+    }
+    return null;
+  }
+  function textoFlex(v) {
+    return v === null || v === undefined ? "" : String(v).trim();
+  }
+  function numeroFlexGeral(v) {
+    if (typeof v === "number" && isFinite(v)) return v;
+    var t = textoFlex(v).replace(/[^0-9,.-]/g, "");
+    if (!t || t === "-" || t === ".") return null;
+    if (t.indexOf(",") >= 0) t = t.replace(/\./g, "").replace(",", ".");
+    else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+    var n = parseFloat(t);
+    return isFinite(n) ? n : null;
+  }
+  function dataFlex(v) {
+    var t = textoFlex(v);
+    var iso = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return iso ? iso[3] + "/" + iso[2] + "/" + iso[1] : t;
+  }
+  function cartaoVazio(rotulo, texto) {
+    return '<div class="cartao eventos-vazio"><span class="rotulo">' +
+      rotulo + '</span><p class="detalhe">' + texto + "</p></div>";
+  }
+  function itemLista(titulo, selo, partes) {
+    return '<div class="lista-item"><div class="lista-item-topo"><strong>' +
+      esc(titulo) + "</strong>" +
+      (selo ? '<span class="lista-selo">' + esc(selo) + "</span>" : "") +
+      "</div>" + (partes.length
+        ? '<span class="detalhe">' + partes.join(" · ") + "</span>" : "") +
+      "</div>";
+  }
+
+  // Imposto: carnê-leão mês a mês (bruto Uber+99, 60% a lançar,
+  // imposto pago, multa/juros, situação, recebido Uber).
+  function renderImposto(d) {
+    var el = $("imposto-conteudo");
+    if (!el || !d) return;
+    var linhas = (Array.isArray(d.imposto) ? d.imposto : [])
+      .filter(function (r) { return r && typeof r === "object"; })
+      .map(function (r) {
+        return {
+          mes: textoFlex(campoLinha(r, ["mes"])),
+          brutoUber: numeroFlexGeral(campoLinha(r, ["bruto uber"])),
+          bruto99: numeroFlexGeral(campoLinha(r, ["bruto 99"])),
+          brutoTotal: numeroFlexGeral(campoLinha(r, ["bruto total"])),
+          desconto: numeroFlexGeral(campoLinha(r, ["desconto presumido", "desconto"])),
+          carneLeao: numeroFlexGeral(campoLinha(r, ["carne leao", "60%"])),
+          pago: numeroFlexGeral(campoLinha(r, ["imposto pago"])),
+          multaJuros: numeroFlexGeral(campoLinha(r, ["multa e juros", "multa"])),
+          totalPago: numeroFlexGeral(campoLinha(r, ["total pago"])),
+          situacao: textoFlex(campoLinha(r, ["situacao", "status"])),
+          recebido: numeroFlexGeral(campoLinha(r, ["recebido por voce", "recebido"]))
+        };
+      })
+      .filter(function (r) { return r.mes; });
+    if (!linhas.length) {
+      el.innerHTML = cartaoVazio("Em construção",
+        "O carnê-leão mês a mês: bruto Uber+99, os 60% a lançar, " +
+        "imposto pago e situação. A planilha ainda não entrega a aba " +
+        "Imposto de Renda pra esta tela — nenhum número é mostrado " +
+        "aqui até a ligação ficar pronta.");
+      return;
+    }
+    var total = null;
+    var meses = linhas.filter(function (r) {
+      if (/^total/i.test(r.mes)) { total = r; return false; }
+      return true;
+    });
+    function soma(campo) {
+      var s = 0, tem = false;
+      meses.forEach(function (r) {
+        if (r[campo] !== null) { s += r[campo]; tem = true; }
+      });
+      return tem ? s : null;
+    }
+    var brutoAno = total && total.brutoTotal !== null
+      ? total.brutoTotal : soma("brutoTotal");
+    var carneAno = total && total.carneLeao !== null
+      ? total.carneLeao : soma("carneLeao");
+    var pagoAno = total && total.totalPago !== null
+      ? total.totalPago : soma("totalPago");
+    var multaAno = soma("multaJuros");
+    var L = [];
+    L.push('<div class="cartao destaque revisao-proxima">' +
+      '<span class="rotulo">Carnê-leão 2027 · 60% do bruto a lançar</span>' +
+      '<strong class="numero-grande">' +
+      (carneAno !== null && carneAno > 0 ? reais(carneAno) : "—") +
+      "</strong>" +
+      '<span class="detalhe">' +
+      (brutoAno !== null && brutoAno > 0
+        ? "bruto total Uber+99 no ano " + reais(brutoAno) +
+          " (desconto presumido de 40%)"
+        : "bruto do mês ainda não preenchido na planilha — " +
+          "os meses aparecem conforme você lança") +
+      "</span></div>");
+    L.push('<div class="grade">');
+    L.push('<div class="cartao"><span class="rotulo">Total pago no ano</span>' +
+      "<strong" + (pagoAno > 0 ? ' class="despesa"' : "") + ">" +
+      (pagoAno !== null ? reais(pagoAno) : "—") + "</strong>" +
+      '<span class="detalhe">imposto + multa/juros dos DARFs</span></div>');
+    if (multaAno !== null && multaAno > 0) {
+      L.push('<div class="cartao"><span class="rotulo">Multa e juros</span>' +
+        '<strong class="despesa">' + reais(multaAno) + "</strong>" +
+        '<span class="detalhe">custo de atraso, não é imposto recorrente</span></div>');
+    }
+    L.push("</div>");
+    var comValor = meses.filter(function (r) {
+      return [r.brutoTotal, r.carneLeao, r.pago, r.totalPago, r.recebido]
+        .some(function (v) { return v !== null && v !== 0; }) || r.situacao;
+    });
+    if (comValor.length) {
+      L.push('<div class="cartao"><span class="rotulo">Mês a mês</span>');
+      comValor.forEach(function (r) {
+        var partes = [];
+        if (r.brutoTotal !== null) partes.push("bruto " + reais(r.brutoTotal));
+        if (r.carneLeao !== null) partes.push("60% a lançar " + reais(r.carneLeao));
+        if (r.pago !== null) partes.push("imposto pago " + reais(r.pago));
+        if (r.multaJuros) partes.push("multa/juros " + reais(r.multaJuros));
+        if (r.recebido !== null) {
+          partes.push("recebido Uber " + reais(r.recebido));
+        }
+        L.push(itemLista(r.mes, r.situacao, partes));
+      });
+      L.push('<p class="detalhe">Da aba Imposto de Renda da planilha ' +
+        "2027. O DARF você gera e paga no Carnê-Leão Web — o app só " +
+        "mostra.</p></div>");
+    }
+    el.innerHTML = L.join("");
+  }
+
+  // Multas: lista com status, data, descrição, gravidade/pontos,
+  // valor, expiração dos pontos. Total e pontos somados das linhas.
+  function renderMultas(d) {
+    var el = $("multas-conteudo");
+    if (!el || !d) return;
+    var linhas = (Array.isArray(d.multas) ? d.multas : [])
+      .filter(function (r) { return r && typeof r === "object"; })
+      .map(function (r) {
+        var gravidade = textoFlex(campoLinha(r, ["gravidade"]));
+        var pontos = numeroFlexGeral(campoLinha(r, ["pontos"]));
+        if (pontos === null) {
+          var m = gravidade.match(/^(\d+)/);
+          pontos = m ? parseInt(m[1], 10) : null;
+        }
+        return {
+          status: textoFlex(campoLinha(r, ["status"])),
+          data: textoFlex(campoLinha(r, ["data e hora", "data"])),
+          codigo: textoFlex(campoLinha(r, ["codigo ctb", "codigo"])),
+          descricao: textoFlex(campoLinha(r, ["descricao", "infracao"])),
+          gravidade: gravidade,
+          pontos: pontos,
+          valor: numeroFlexGeral(campoLinha(r, ["valor estimado", "valor"])),
+          restantes: textoFlex(campoLinha(r, ["dias restantes", "restantes"])),
+          expiracao: textoFlex(campoLinha(r, ["expiracao", "vencimento"]))
+        };
+      })
+      .filter(function (r) { return r.descricao || r.valor !== null; });
+    if (!linhas.length) {
+      el.innerHTML = cartaoVazio("Em construção",
+        "As multas em aberto: pontos na CNH, valores e expiração de " +
+        "cada uma. A planilha ainda não entrega a aba Multas pra esta " +
+        "tela — nenhum número é mostrado aqui até a ligação ficar pronta.");
+      return;
+    }
+    var totalValor = 0, totalPontos = 0, temValor = false, temPontos = false;
+    linhas.forEach(function (r) {
+      if (r.valor !== null) { totalValor += r.valor; temValor = true; }
+      if (r.pontos !== null) { totalPontos += r.pontos; temPontos = true; }
+    });
+    var L = [];
+    L.push('<div class="cartao destaque multas-destaque">' +
+      '<span class="rotulo">Multas em aberto · ' + linhas.length + "</span>" +
+      '<strong class="numero-grande">' +
+      (temValor ? reais(totalValor) : "—") + "</strong>" +
+      '<span class="detalhe">' +
+      (temPontos ? totalPontos + " pontos somados se todas virarem " +
+        "definitivas · " : "") +
+      "valores estimados da aba Multas</span></div>");
+    L.push('<div class="cartao"><span class="rotulo">Cada multa</span>');
+    linhas.forEach(function (r) {
+      var partes = [];
+      if (r.data) partes.push(esc(dataFlex(r.data)));
+      if (r.gravidade) partes.push("gravidade " + esc(r.gravidade));
+      else if (r.pontos !== null) partes.push(r.pontos + " pontos");
+      if (r.valor !== null) partes.push(reais(r.valor));
+      if (r.expiracao) {
+        partes.push("pontos expiram " + esc(dataFlex(r.expiracao)) +
+          (r.restantes ? " (" + esc(r.restantes) + ")" : ""));
+      }
+      if (r.codigo) partes.push("CTB " + esc(r.codigo));
+      L.push(itemLista(r.descricao || "Multa", r.status, partes));
+    });
+    L.push('<p class="detalhe">Da aba Multas da planilha 2027. ' +
+      "Status e expiração são os da planilha — a situação oficial " +
+      "continua no SNE/CNH.</p></div>");
+    el.innerHTML = L.join("");
+  }
+
+  // Desempenho: autonomia/consumo do Dolphin GS mês a mês.
+  function renderDesempenho(d) {
+    var el = $("desempenho-conteudo");
+    if (!el || !d) return;
+    var linhas = (Array.isArray(d.desempenho) ? d.desempenho : [])
+      .filter(function (r) { return r && typeof r === "object"; })
+      .map(function (r) {
+        return {
+          mes: textoFlex(campoLinha(r, ["mes"])),
+          carro: textoFlex(campoLinha(r, ["carro"])),
+          km: numeroFlexGeral(campoLinha(r, ["km rodado", "km"])),
+          energia: numeroFlexGeral(campoLinha(r,
+            ["combustivel energia gasto", "energia gasto", "gasto no mes"])),
+          unidade: textoFlex(campoLinha(r, ["unidade"])),
+          custo: numeroFlexGeral(campoLinha(r, ["custo do combustivel", "custo"])),
+          precoMedio: numeroFlexGeral(campoLinha(r, ["preco medio"])),
+          consumo: numeroFlexGeral(campoLinha(r, ["consumo"])),
+          custoKm: numeroFlexGeral(campoLinha(r, ["custo por km"])),
+          autonomia: numeroFlexGeral(campoLinha(r, ["autonomia"])),
+          kmPorPct: numeroFlexGeral(campoLinha(r, ["km por %", "km %"]))
+        };
+      })
+      .filter(function (r) {
+        return r.mes && !/^total/i.test(r.mes) &&
+          ((r.km !== null && r.km > 0) || r.consumo !== null);
+      });
+    if (!linhas.length) {
+      el.innerHTML = cartaoVazio("Em construção",
+        "Desempenho e autonomia do Dolphin GS: km/kWh por mês, " +
+        "autonomia com bateria cheia e custo de energia por km. " +
+        "A planilha ainda não entrega essa aba pra esta tela — " +
+        "nenhum número é mostrado aqui até a ligação ficar pronta.");
+      return;
+    }
+    var ultimo = linhas[linhas.length - 1];
+    var L = [];
+    L.push('<div class="cartao destaque revisao-proxima">' +
+      '<span class="rotulo">Autonomia com bateria cheia · ' +
+      esc(ultimo.mes) + "</span>" +
+      '<strong class="numero-grande">' +
+      (ultimo.autonomia !== null
+        ? Math.round(ultimo.autonomia).toLocaleString("pt-BR") + " km" : "—") +
+      "</strong>" +
+      '<span class="detalhe">' +
+      [ultimo.consumo !== null
+          ? "consumo " + num(ultimo.consumo, 2) + " km/kWh" : null,
+       ultimo.custoKm !== null
+          ? "energia " + reais(ultimo.custoKm) + "/km" : null,
+       ultimo.kmPorPct !== null
+          ? num(ultimo.kmPorPct, 2) + " km por % de bateria" : null]
+        .filter(Boolean).join(" · ") +
+      "</span></div>");
+    L.push('<div class="cartao"><span class="rotulo">Mês a mês</span>');
+    linhas.slice().reverse().forEach(function (r) {
+      var partes = [];
+      if (r.km !== null) {
+        partes.push(Math.round(r.km).toLocaleString("pt-BR") + " km");
+      }
+      if (r.consumo !== null) partes.push(num(r.consumo, 2) + " km/kWh");
+      if (r.autonomia !== null) {
+        partes.push("autonomia " +
+          Math.round(r.autonomia).toLocaleString("pt-BR") + " km");
+      }
+      if (r.custoKm !== null) partes.push(reais(r.custoKm) + "/km");
+      if (r.energia !== null) {
+        partes.push(num(r.energia, 2) + " " + esc(r.unidade || "kWh"));
+      }
+      if (r.custo !== null) partes.push("energia " + reais(r.custo));
+      if (r.precoMedio !== null) {
+        partes.push("preço médio " + reais(r.precoMedio) + "/kWh");
+      }
+      L.push(itemLista(r.mes, r.carro, partes));
+    });
+    L.push('<p class="detalhe">Da aba Desempenho e Autonomia do ' +
+      "Carro da planilha 2027, calculada dos diários.</p></div>");
+    el.innerHTML = L.join("");
+  }
+
   // Revisão: aba Revisões da planilha (campo revisoes, linhas por
   // cabeçalho: "Revisão (km)", "Data agendada", "Data realizada",
   // "KM na revisão", Local, Consultor, Protocolo, "O que foi feito",
@@ -1721,6 +2016,9 @@
     renderEventosTela(d.eventos);
     renderDiario(d);
     renderRevisao(d);
+    renderImposto(d);
+    renderMultas(d);
+    renderDesempenho(d);
     renderInteligencia(d);
     // Preço de energia replicado da base (abertura/último fechamento)
     // se o registro já estava aberto antes dos dados chegarem.

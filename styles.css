@@ -563,3 +563,29 @@ body.carregando .hoje-meta-grande { animation: selo-pulso 1.2s ease-in-out infin
   padding: 10px 0; border-top: 1px solid rgba(125, 211, 252, 0.18);
 }
 .revisao-historico-item strong { font-size: 17px; }
+
+/* Imposto / Multas / Desempenho: listas das abas via API */
+#imposto-conteudo, #multas-conteudo, #desempenho-conteudo {
+  display: flex; flex-direction: column; gap: 12px;
+}
+.lista-item {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 10px 0; border-top: 1px solid rgba(125, 211, 252, 0.18);
+}
+.lista-item strong { font-size: 16px; line-height: 1.35; }
+.lista-item-topo {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 10px;
+}
+.lista-selo {
+  flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.04em;
+  text-transform: uppercase; color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.55); border-radius: 999px;
+  padding: 2px 8px; margin-top: 2px;
+}
+.multas-destaque {
+  background: linear-gradient(160deg, rgba(15, 58, 99, 0.95), rgba(11, 42, 74, 0.9));
+  border-color: rgba(245, 158, 11, 0.5);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25), 0 0 18px rgba(245, 158, 11, 0.15);
+}
+.multas-destaque .numero-grande { color: #fbbf24; }

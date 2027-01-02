@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20270101-bateria-fechamentos-revisao1">
+<link rel="stylesheet" href="styles.css?v=20270101-imposto-multas-desempenho1">
 </head>
 <body>
 <div id="tela-senha" class="tela-senha" hidden>
@@ -323,33 +323,27 @@
     </div>
   </section>
 
-  <!-- DESEMPENHO (em construção) -->
+  <!-- DESEMPENHO: aba da planilha via API (campo desempenho) -->
   <section id="tela-desempenho" class="tela">
-    <p class="rotulo-data">Desempenho</p>
-    <div class="cartao">
-      <span class="rotulo">Em construção</span>
-      <p class="detalhe">Desempenho e autonomia do carro: km/kWh por mês, autonomia média da bateria e evolução do consumo do Dolphin GS.</p>
-      <p class="detalhe">Esta tela ainda não lê a planilha — por enquanto, esses dados continuam na planilha 2027. Nenhum número é mostrado aqui até a ligação ficar pronta.</p>
+    <p class="rotulo-data">Desempenho · Dolphin GS</p>
+    <div id="desempenho-conteudo">
+      <div class="cartao"><p class="detalhe">Carregando desempenho do carro da planilha 2027…</p></div>
     </div>
   </section>
 
-  <!-- IMPOSTO (em construção) -->
+  <!-- IMPOSTO: aba da planilha via API (campo imposto) -->
   <section id="tela-imposto" class="tela">
-    <p class="rotulo-data">Imposto</p>
-    <div class="cartao">
-      <span class="rotulo">Em construção</span>
-      <p class="detalhe">O carnê-leão do mês: bruto recebido, desconto presumido de 40% e os 60% tributáveis, com o vencimento do DARF.</p>
-      <p class="detalhe">Esta tela ainda não lê a planilha — por enquanto, esses dados continuam na planilha 2027. Nenhum número é mostrado aqui até a ligação ficar pronta.</p>
+    <p class="rotulo-data">Imposto · carnê-leão 2027</p>
+    <div id="imposto-conteudo">
+      <div class="cartao"><p class="detalhe">Carregando imposto da planilha 2027…</p></div>
     </div>
   </section>
 
-  <!-- MULTAS (em construção) -->
+  <!-- MULTAS: aba da planilha via API (campo multas) -->
   <section id="tela-multas" class="tela">
-    <p class="rotulo-data">Multas</p>
-    <div class="cartao">
-      <span class="rotulo">Em construção</span>
-      <p class="detalhe">As multas em aberto: pontos na CNH, valores e prazos de recurso de cada uma.</p>
-      <p class="detalhe">Esta tela ainda não lê a planilha — por enquanto, esses dados continuam na planilha 2027. Nenhum número é mostrado aqui até a ligação ficar pronta.</p>
+    <p class="rotulo-data">Multas · pontos e valores</p>
+    <div id="multas-conteudo">
+      <div class="cartao"><p class="detalhe">Carregando multas da planilha 2027…</p></div>
     </div>
   </section>
 
@@ -398,8 +392,8 @@
   <button type="button" id="botao-mais" aria-haspopup="menu" aria-expanded="false">Mais</button>
 </nav>
 
-<script src="config.js?v=20270101-bateria-fechamentos-revisao1"></script>
-<script src="data.js?v=20270101-bateria-fechamentos-revisao1"></script>
-<script src="app.js?v=20270101-bateria-fechamentos-revisao1"></script>
+<script src="config.js?v=20270101-imposto-multas-desempenho1"></script>
+<script src="data.js?v=20270101-imposto-multas-desempenho1"></script>
+<script src="app.js?v=20270101-imposto-multas-desempenho1"></script>
 </body>
 </html>
