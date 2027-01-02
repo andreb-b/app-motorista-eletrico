@@ -1478,6 +1478,60 @@
     var iso = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
     return iso ? iso[3] + "/" + iso[2] + "/" + iso[1] : t;
   }
+  // Número da planilha nunca vai cru pra tela: R$ sempre 2 casas,
+  // inteiro sem decimal, demais no máximo 2 casas (pt-BR).
+  function inteiroFmt(v) {
+    return Math.round(v).toLocaleString("pt-BR");
+  }
+  function decimalFmt(v, casas) {
+    return v.toLocaleString("pt-BR", {
+      minimumFractionDigits: casas, maximumFractionDigits: casas
+    });
+  }
+  // Tempo: "8:47:00"/"8:47" fica como está; fração de dia (0,365…)
+  // ou horas decimais viram h:mm.
+  function tempoFlex(v) {
+    var t = textoFlex(v);
+    var m = t.match(/^(\d{1,3}):(\d{2})(?::(\d{2}))?$/);
+    if (m) return m[1] + ":" + m[2] + (m[3] ? ":" + m[3] : "");
+    var n = numeroFlexGeral(v);
+    if (n === null) return t;
+    var horas = n > 0 && n < 2 ? n * 24 : n;
+    var h = Math.floor(horas);
+    var min = Math.round((horas - h) * 60);
+    if (min === 60) { h += 1; min = 0; }
+    return h + ":" + String(min).padStart(2, "0");
+  }
+  // Recorde do Ranking formatado pela categoria: dinheiro em R$
+  // (2 casas), km/corridas inteiros, consumo 2 casas, tempo h:mm.
+  function recordeFmt(categoria, valor) {
+    var cat = chaveNorm(categoria);
+    var n = numeroFlexGeral(valor);
+    // cat já normalizada (sem acento, "/" e "$" viram espaço):
+    // "maior valor km", "maior valor hora", "pior consumo km kwh".
+    if (/tempo|hora online|duracao/.test(cat) &&
+        !/valor|faturamento|lucro/.test(cat)) {
+      return tempoFlex(valor);
+    }
+    if (n === null) return textoFlex(valor);
+    if (/km kwh|km l|consumo/.test(cat)) {
+      return decimalFmt(n, 2) + (/\bkm l\b/.test(cat) ? " km/L" : " km/kWh");
+    }
+    if (/\bvalor km\b|\br km\b|\bpor km\b/.test(cat)) return reais(n) + "/km";
+    if (/\bvalor hora\b|\bvalor h\b|\br hora\b|\bpor hora\b/.test(cat)) {
+      return reais(n) + "/h";
+    }
+    if (/corrida/.test(cat)) return inteiroFmt(n) + " corridas";
+    if (/\bkm\b|quilometr/.test(cat)) return inteiroFmt(n) + " km";
+    if (/%|porcent/.test(cat)) {
+      return decimalFmt(n <= 1 ? n * 100 : n, 1) + "%";
+    }
+    if (/lucro|bruto|despesa|ticket|valor|faturamento|ganho|bonus|custo|reais/.test(cat)) {
+      return reais(n);
+    }
+    return Math.abs(n - Math.round(n)) < 0.005
+      ? inteiroFmt(n) : decimalFmt(n, 2);
+  }
   function cartaoVazio(rotulo, texto) {
     return '<div class="cartao eventos-vazio"><span class="rotulo">' +
       rotulo + '</span><p class="detalhe">' + texto + "</p></div>";
@@ -1795,7 +1849,8 @@
     if (lucro) {
       L.push('<div class="cartao destaque ranking-destaque">' +
         '<span class="rotulo">🏆 Maior lucro líquido do ano</span>' +
-        '<strong class="numero-grande">' + esc(lucro.recorde) +
+        '<strong class="numero-grande">' +
+        esc(recordeFmt(lucro.categoria, lucro.recorde)) +
         "</strong>" +
         '<span class="detalhe">' +
         [lucro.data ? esc(dataFlex(lucro.data)) : null,
@@ -1811,7 +1866,8 @@
         if (r.data) partes.push(esc(dataFlex(r.data)));
         if (r.mes) partes.push(esc(r.mes));
         if (r.fonte) partes.push(esc(r.fonte));
-        L.push(itemLista(r.categoria, r.recorde, partes));
+        L.push(itemLista(r.categoria,
+          recordeFmt(r.categoria, r.recorde), partes));
       });
       L.push("</div>");
     }
@@ -1829,7 +1885,8 @@
           var partes = [];
           if (r.data) partes.push(esc(dataFlex(r.data)));
           if (r.fonte) partes.push(esc(r.fonte));
-          L.push(itemLista(r.categoria, r.recorde, partes));
+          L.push(itemLista(r.categoria,
+          recordeFmt(r.categoria, r.recorde), partes));
         });
         L.push("</div>");
       });
@@ -1893,7 +1950,7 @@
         ? reais(ultimo.faturamentoHora) + "/h" : "—") + "</strong>" +
       '<span class="detalhe">' +
       [ultimo.diasAtivos !== null
-          ? ultimo.diasAtivos + " dias ativos" : null,
+          ? inteiroFmt(ultimo.diasAtivos) + " dias ativos" : null,
        ultimo.faturamentoDia !== null
           ? "faturamento " + reais(ultimo.faturamentoDia) + "/dia" : null,
        ultimo.kmDia !== null
@@ -1903,7 +1960,7 @@
     L.push('<div class="cartao"><span class="rotulo">Mês a mês</span>');
     linhas.slice().reverse().forEach(function (r) {
       var partes = [];
-      if (r.diasAtivos !== null) partes.push(r.diasAtivos + " dias ativos");
+      if (r.diasAtivos !== null) partes.push(inteiroFmt(r.diasAtivos) + " dias ativos");
       if (r.lucroDia !== null) {
         partes.push("lucro médio " + reais(r.lucroDia) + "/dia");
       }
@@ -1918,7 +1975,7 @@
         partes.push(num(r.corridasDia, 1) + " corridas/dia");
       }
       if (r.ticket !== null) partes.push("ticket " + reais(r.ticket));
-      if (r.horasMes) partes.push("horas no mês " + esc(r.horasMes));
+      if (r.horasMes) partes.push("horas no mês " + esc(tempoFlex(r.horasMes)));
       if (r.despesaDia !== null) {
         partes.push("energia " + reais(r.despesaDia) + "/dia");
       }
