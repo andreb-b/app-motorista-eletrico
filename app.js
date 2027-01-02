@@ -2627,7 +2627,87 @@
     .forEach(function (id) { $(id).addEventListener("input", calcularCarga); });
   calcularCarga();
 
+  // ---------- Atualização de código do app ----------
+  // Separada da atualização de DADOS da planilha (30s, selo no
+  // topo): aqui é versão nova do próprio app publicada. O service
+  // worker novo baixa e fica "waiting" sem entrar sozinho; o app
+  // mostra o aviso "Nova versão disponível · atualizar" e só
+  // recarrega no toque — nunca sozinho, e nem no toque se estiver
+  // no meio do fechamento/gravação do dia.
   if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
-    navigator.serviceWorker.register("sw.js").catch(function () { /* segue sem offline */ });
+    var registroSW = null;
+    var recarregandoPorVersaoNova = false;
+
+    function mostrarAvisoNovaVersao() {
+      // Sem controlador = primeira instalação, não é atualização.
+      if (!navigator.serviceWorker.controller) return;
+      var aviso = $("aviso-nova-versao");
+      if (aviso) aviso.hidden = false;
+    }
+
+    function vigiarInstalando(worker) {
+      if (!worker) return;
+      worker.addEventListener("statechange", function () {
+        if (worker.state === "installed") mostrarAvisoNovaVersao();
+      });
+    }
+
+    function verificarNovaVersao() {
+      if (!registroSW) return;
+      registroSW.update().then(function () {
+        if (registroSW.waiting) mostrarAvisoNovaVersao();
+      }).catch(function () { /* sem rede: tenta no próximo ciclo */ });
+    }
+
+    navigator.serviceWorker.addEventListener("controllerchange", function () {
+      // Só recarrega quando a troca foi pedida pelo toque no aviso.
+      if (!recarregandoPorVersaoNova) return;
+      recarregandoPorVersaoNova = false;
+      location.reload();
+    });
+
+    var avisoVersaoEl = $("aviso-nova-versao");
+    if (avisoVersaoEl) avisoVersaoEl.addEventListener("click", function () {
+      var blocoFechamento = $("bloco-fechamento");
+      var noFechamento = (typeof gravandoDia !== "undefined" && gravandoDia) ||
+        (blocoFechamento && !blocoFechamento.hidden);
+      if (noFechamento) {
+        // Não recarrega no meio do fechamento: o aviso fica e o
+        // detalhe explica; depois de confirmar, o toque funciona.
+        var detalhe = $("aviso-nova-versao-detalhe");
+        if (detalhe) detalhe.textContent =
+          "Termine o fechamento do dia primeiro — depois toque aqui de novo pra atualizar.";
+        return;
+      }
+      recarregandoPorVersaoNova = true;
+      var esperando = registroSW && registroSW.waiting;
+      if (esperando) {
+        // Ativa a versão nova; o controllerchange recarrega a página.
+        esperando.postMessage({ type: "SKIP_WAITING" });
+        // Rede de segurança: se o evento não vier, recarrega direto.
+        setTimeout(function () {
+          if (recarregandoPorVersaoNova) location.reload();
+        }, 3000);
+      } else {
+        location.reload();
+      }
+    });
+
+    navigator.serviceWorker.register("sw.js").then(function (reg) {
+      registroSW = reg;
+      // Versão nova já baixada de uma abertura anterior.
+      if (reg.waiting) mostrarAvisoNovaVersao();
+      reg.addEventListener("updatefound", function () {
+        vigiarInstalando(reg.installing);
+      });
+      // Verificar ao abrir e a cada 5 minutos com o app visível.
+      verificarNovaVersao();
+      setInterval(function () {
+        if (document.visibilityState === "visible") verificarNovaVersao();
+      }, 5 * 60 * 1000);
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") verificarNovaVersao();
+      });
+    }).catch(function () { /* segue sem offline */ });
   }
 })();

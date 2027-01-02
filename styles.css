@@ -210,6 +210,33 @@ footer {
   .abas button { font-size: 15px; }
 }
 
+/* Aviso de nova versão do app (código): flutua acima das abas,
+   bem visível, e só recarrega no toque. */
+.aviso-nova-versao {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  z-index: 60;
+  max-width: 936px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-family: inherit;
+  text-align: center;
+  background: linear-gradient(135deg, #f59e0b, #fbbf24);
+  color: #111827;
+  border: 2px solid #fde68a;
+  border-radius: 16px;
+  padding: 12px 16px;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+.aviso-nova-versao strong { font-size: 17px; font-weight: 800; }
+.aviso-nova-versao span { font-size: 13px; font-weight: 600; }
+
 .selo-vivo { background: var(--verde); color: #052e16; }
 /* Cache local na tela, buscando o fresco em segundo plano */
 .selo-atualizando { background: #f59e0b; color: #111827; animation: selo-pulso 1.2s ease-in-out infinite; }

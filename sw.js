@@ -1,5 +1,8 @@
-// Service worker: offline básico (cache dos arquivos do app).
-var CACHE = "motorista-eletrico-v27";
+// Service worker: offline básico (cache dos arquivos do app) +
+// atualização de código com aviso: a versão nova fica "waiting"
+// (NÃO entra sozinha) até o app mandar SKIP_WAITING pelo toque no
+// aviso "Nova versão disponível · atualizar".
+var CACHE = "motorista-eletrico-v28";
 var ARQUIVOS = [
   "./",
   "./index.html",
@@ -12,10 +15,18 @@ var ARQUIVOS = [
 ];
 
 self.addEventListener("install", function (e) {
+  // Sem skipWaiting aqui de propósito: se já existe uma versão
+  // controlando o app, esta fica esperando e o app mostra o aviso
+  // de nova versão. Na primeira instalação não há espera: ativa
+  // direto. A troca só acontece no toque do usuário (mensagem
+  // SKIP_WAITING abaixo) — nunca sozinha no meio de um fechamento.
   e.waitUntil(
     caches.open(CACHE).then(function (c) { return c.addAll(ARQUIVOS); })
-      .then(function () { return self.skipWaiting(); })
   );
+});
+
+self.addEventListener("message", function (e) {
+  if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("activate", function (e) {
