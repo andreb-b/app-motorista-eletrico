@@ -1735,6 +1735,202 @@
     el.innerHTML = L.join("");
   }
 
+  // Ranking: recordes do ano (cab. linha 5) + mês a mês (cab.
+  // linha 18) da aba Ranking da Jornada. API: ranking={ano,mensal}
+  // ou array (só ano). Valores exibidos como a planilha entrega.
+  function renderRanking(d) {
+    var el = $("ranking-conteudo");
+    if (!el || !d) return;
+    var bruto = d.ranking;
+    var ano = Array.isArray(bruto) ? bruto
+      : (bruto && Array.isArray(bruto.ano) ? bruto.ano : []);
+    var mensal = (bruto && !Array.isArray(bruto) &&
+      Array.isArray(bruto.mensal)) ? bruto.mensal : [];
+    function mapAno(r) {
+      return {
+        categoria: textoFlex(campoLinha(r, ["categoria"])),
+        recorde: textoFlex(campoLinha(r, ["recorde do ano", "recorde"])),
+        data: textoFlex(campoLinha(r, ["data do recorde", "data"])),
+        mes: textoFlex(campoLinha(r, ["mes do recorde", "mes"])),
+        fonte: textoFlex(campoLinha(r, ["fonte"]))
+      };
+    }
+    var linhasAno = ano.filter(function (r) {
+      return r && typeof r === "object";
+    }).map(mapAno).filter(function (r) {
+      // Se a API entregar a aba inteira, a 2ª tabela (mês a mês)
+      // não entra como recorde do ano.
+      return r.categoria && r.recorde &&
+        !/^categoria do desempenho$/i.test(r.categoria) &&
+        !/recorde/i.test(r.recorde) && !r.mes.match(/^mes$/i);
+    });
+    var linhasMes = mensal.filter(function (r) {
+      return r && typeof r === "object";
+    }).map(function (r) {
+      return {
+        mes: textoFlex(campoLinha(r, ["mes"])),
+        categoria: textoFlex(campoLinha(r, ["categoria"])),
+        recorde: textoFlex(campoLinha(r,
+          ["seu recorde no mes", "recorde no mes", "recorde"])),
+        data: textoFlex(campoLinha(r, ["data do recorde", "data"])),
+        fonte: textoFlex(campoLinha(r, ["fonte"]))
+      };
+    }).filter(function (r) {
+      return r.mes && r.categoria && r.recorde &&
+        numeroFlexGeral(r.recorde) !== 0;
+    });
+    if (!linhasAno.length && !linhasMes.length) {
+      el.innerHTML = cartaoVazio("Em construção",
+        "Os recordes da jornada: melhor lucro do dia, melhor " +
+        "R$/hora, mais corridas e maior ticket, com as datas. " +
+        "A planilha ainda não entrega a aba Ranking da Jornada " +
+        "pra esta tela — nenhum número é mostrado aqui até a " +
+        "ligação ficar pronta.");
+      return;
+    }
+    var L = [];
+    var lucro = linhasAno.filter(function (r) {
+      return /lucro/i.test(r.categoria);
+    })[0] || linhasAno[0];
+    if (lucro) {
+      L.push('<div class="cartao destaque ranking-destaque">' +
+        '<span class="rotulo">🏆 Maior lucro líquido do ano</span>' +
+        '<strong class="numero-grande">' + esc(lucro.recorde) +
+        "</strong>" +
+        '<span class="detalhe">' +
+        [lucro.data ? esc(dataFlex(lucro.data)) : null,
+         lucro.mes ? esc(lucro.mes) : null]
+          .filter(Boolean).join(" · ") +
+        "</span></div>");
+    }
+    if (linhasAno.length) {
+      L.push('<div class="cartao"><span class="rotulo">' +
+        "Recordes do ano</span>");
+      linhasAno.forEach(function (r) {
+        var partes = [];
+        if (r.data) partes.push(esc(dataFlex(r.data)));
+        if (r.mes) partes.push(esc(r.mes));
+        if (r.fonte) partes.push(esc(r.fonte));
+        L.push(itemLista(r.categoria, r.recorde, partes));
+      });
+      L.push("</div>");
+    }
+    if (linhasMes.length) {
+      var meses = [];
+      linhasMes.forEach(function (r) {
+        if (meses.indexOf(r.mes) < 0) meses.push(r.mes);
+      });
+      meses.forEach(function (mes) {
+        L.push('<div class="cartao"><span class="rotulo">' +
+          "Recordes de " + esc(mes) + "</span>");
+        linhasMes.filter(function (r) {
+          return r.mes === mes;
+        }).forEach(function (r) {
+          var partes = [];
+          if (r.data) partes.push(esc(dataFlex(r.data)));
+          if (r.fonte) partes.push(esc(r.fonte));
+          L.push(itemLista(r.categoria, r.recorde, partes));
+        });
+        L.push("</div>");
+      });
+    }
+    L.push('<p class="detalhe">Da aba Ranking da Jornada da ' +
+      "planilha 2027, calculada dos diários.</p>");
+    el.innerHTML = L.join("");
+  }
+
+  // Jornada: Painel da Jornada mês a mês (cab. linha 4).
+  function renderJornada(d) {
+    var el = $("jornada-conteudo");
+    if (!el || !d) return;
+    var linhas = (Array.isArray(d.jornada) ? d.jornada : [])
+      .filter(function (r) { return r && typeof r === "object"; })
+      .map(function (r) {
+        return {
+          mes: textoFlex(campoLinha(r, ["mes"])),
+          diasAtivos: numeroFlexGeral(campoLinha(r, ["dias ativos"])),
+          diasParados: numeroFlexGeral(campoLinha(r,
+            ["dias nao trabalhados"])),
+          lucroDia: numeroFlexGeral(campoLinha(r,
+            ["media de lucro diaria", "lucro diaria"])),
+          faturamentoDia: numeroFlexGeral(campoLinha(r,
+            ["faturamento diario"])),
+          kmDia: numeroFlexGeral(campoLinha(r, ["km rodado dia", "km"])),
+          corridasDia: numeroFlexGeral(campoLinha(r, ["corridas dia"])),
+          valorCorrida: numeroFlexGeral(campoLinha(r,
+            ["valor medio da corrida"])),
+          horasDia: textoFlex(campoLinha(r, ["horas diaria"])),
+          horasMes: textoFlex(campoLinha(r, ["horas trabalhadas"])),
+          faturamentoHora: numeroFlexGeral(campoLinha(r,
+            ["faturamento por hora"])),
+          despesaDia: numeroFlexGeral(campoLinha(r,
+            ["despesa com combustivel dia", "despesa"])),
+          bonus: numeroFlexGeral(campoLinha(r, ["bonus"])),
+          ticket: numeroFlexGeral(campoLinha(r, ["ticket medio"]))
+        };
+      })
+      .filter(function (r) {
+        return r.mes && !/^total/i.test(r.mes) &&
+          ((r.diasAtivos !== null && r.diasAtivos > 0) ||
+           (r.faturamentoDia !== null && r.faturamentoDia > 0));
+      });
+    if (!linhas.length) {
+      el.innerHTML = cartaoVazio("Em construção",
+        "O painel da jornada mês a mês: faturamento por hora, " +
+        "lucro e km de cada mês, pra comparar os meses entre si. " +
+        "A planilha ainda não entrega a aba Painel da Jornada pra " +
+        "esta tela — nenhum número é mostrado aqui até a ligação " +
+        "ficar pronta.");
+      return;
+    }
+    var ultimo = linhas[linhas.length - 1];
+    var L = [];
+    L.push('<div class="cartao destaque revisao-proxima">' +
+      '<span class="rotulo">Faturamento por hora · ' +
+      esc(ultimo.mes) + "</span>" +
+      '<strong class="numero-grande">' +
+      (ultimo.faturamentoHora !== null
+        ? reais(ultimo.faturamentoHora) + "/h" : "—") + "</strong>" +
+      '<span class="detalhe">' +
+      [ultimo.diasAtivos !== null
+          ? ultimo.diasAtivos + " dias ativos" : null,
+       ultimo.faturamentoDia !== null
+          ? "faturamento " + reais(ultimo.faturamentoDia) + "/dia" : null,
+       ultimo.kmDia !== null
+          ? Math.round(ultimo.kmDia) + " km/dia" : null]
+        .filter(Boolean).join(" · ") +
+      "</span></div>");
+    L.push('<div class="cartao"><span class="rotulo">Mês a mês</span>');
+    linhas.slice().reverse().forEach(function (r) {
+      var partes = [];
+      if (r.diasAtivos !== null) partes.push(r.diasAtivos + " dias ativos");
+      if (r.lucroDia !== null) {
+        partes.push("lucro médio " + reais(r.lucroDia) + "/dia");
+      }
+      if (r.faturamentoDia !== null) {
+        partes.push("faturamento " + reais(r.faturamentoDia) + "/dia");
+      }
+      if (r.faturamentoHora !== null) {
+        partes.push(reais(r.faturamentoHora) + "/h");
+      }
+      if (r.kmDia !== null) partes.push(Math.round(r.kmDia) + " km/dia");
+      if (r.corridasDia !== null) {
+        partes.push(num(r.corridasDia, 1) + " corridas/dia");
+      }
+      if (r.ticket !== null) partes.push("ticket " + reais(r.ticket));
+      if (r.horasMes) partes.push("horas no mês " + esc(r.horasMes));
+      if (r.despesaDia !== null) {
+        partes.push("energia " + reais(r.despesaDia) + "/dia");
+      }
+      if (r.bonus) partes.push("bônus " + reais(r.bonus));
+      L.push(itemLista(r.mes, "", partes));
+    });
+    L.push('<p class="detalhe">Da aba Painel da Jornada da ' +
+      "planilha 2027, calculada dos diários. Médias diárias " +
+      "dividem pelos dias ativos.</p></div>");
+    el.innerHTML = L.join("");
+  }
+
   // Revisão: aba Revisões da planilha (campo revisoes, linhas por
   // cabeçalho: "Revisão (km)", "Data agendada", "Data realizada",
   // "KM na revisão", Local, Consultor, Protocolo, "O que foi feito",
@@ -2019,6 +2215,8 @@
     renderImposto(d);
     renderMultas(d);
     renderDesempenho(d);
+    renderRanking(d);
+    renderJornada(d);
     renderInteligencia(d);
     // Preço de energia replicado da base (abertura/último fechamento)
     // se o registro já estava aberto antes dos dados chegarem.
@@ -2076,6 +2274,10 @@
       '<div class="cartao"><p class="detalhe">Eventos indisponíveis sem conexão com a planilha 2027.</p></div>';
     $("diario-conteudo").innerHTML =
       '<div class="cartao"><p class="detalhe">Diário indisponível sem conexão com a planilha 2027.</p></div>';
+    $("ranking-conteudo").innerHTML =
+      '<div class="cartao"><p class="detalhe">Ranking indisponível sem conexão com a planilha 2027.</p></div>';
+    $("jornada-conteudo").innerHTML =
+      '<div class="cartao"><p class="detalhe">Jornada indisponível sem conexão com a planilha 2027.</p></div>';
     $("inteligencia-conteudo").innerHTML =
       '<p class="detalhe">Inteligência indisponível sem conexão com a planilha 2027.</p>';
     atualizarTelaHoje();

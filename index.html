@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20270101-imposto-multas-desempenho1">
+<link rel="stylesheet" href="styles.css?v=20270102-ranking-jornada1">
 </head>
 <body>
 <div id="tela-senha" class="tela-senha" hidden>
@@ -303,23 +303,19 @@
     </div>
   </section>
 
-  <!-- RANKING (em construção) -->
+  <!-- RANKING: aba Ranking da Jornada via API (campo ranking) -->
   <section id="tela-ranking" class="tela">
-    <p class="rotulo-data">Ranking</p>
-    <div class="cartao">
-      <span class="rotulo">Em construção</span>
-      <p class="detalhe">Os recordes da jornada: melhor lucro do dia, melhor R$/hora, mais corridas e maior ticket, com as datas — como na aba Ranking da Jornada da planilha.</p>
-      <p class="detalhe">Esta tela ainda não lê a planilha — por enquanto, esses dados continuam na planilha 2027. Nenhum número é mostrado aqui até a ligação ficar pronta.</p>
+    <p class="rotulo-data">Ranking · recordes da jornada</p>
+    <div id="ranking-conteudo">
+      <div class="cartao"><p class="detalhe">Carregando recordes da planilha 2027…</p></div>
     </div>
   </section>
 
-  <!-- JORNADA (em construção) -->
+  <!-- JORNADA: aba Painel da Jornada via API (campo jornada) -->
   <section id="tela-jornada" class="tela">
-    <p class="rotulo-data">Jornada</p>
-    <div class="cartao">
-      <span class="rotulo">Em construção</span>
-      <p class="detalhe">O painel da jornada mês a mês: faturamento por hora, lucro e km de cada mês, pra comparar os meses entre si.</p>
-      <p class="detalhe">Esta tela ainda não lê a planilha — por enquanto, esses dados continuam na planilha 2027. Nenhum número é mostrado aqui até a ligação ficar pronta.</p>
+    <p class="rotulo-data">Jornada · mês a mês</p>
+    <div id="jornada-conteudo">
+      <div class="cartao"><p class="detalhe">Carregando painel da jornada da planilha 2027…</p></div>
     </div>
   </section>
 
@@ -392,8 +388,8 @@
   <button type="button" id="botao-mais" aria-haspopup="menu" aria-expanded="false">Mais</button>
 </nav>
 
-<script src="config.js?v=20270101-imposto-multas-desempenho1"></script>
-<script src="data.js?v=20270101-imposto-multas-desempenho1"></script>
-<script src="app.js?v=20270101-imposto-multas-desempenho1"></script>
+<script src="config.js?v=20270102-ranking-jornada1"></script>
+<script src="data.js?v=20270102-ranking-jornada1"></script>
+<script src="app.js?v=20270102-ranking-jornada1"></script>
 </body>
 </html>
