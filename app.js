@@ -2316,9 +2316,11 @@
     seloFonte("carregando…", "selo-atualizando");
   }
 
+  // Hora da última atualização, sempre rotulada no selo pra não
+  // parecer tempo corrido nem hora solta sem significado.
   function horaUltimaAtualizacao() {
     if (!ultimaAtualizacaoOk) return "";
-    return " · " + ultimaAtualizacaoOk.toLocaleTimeString("pt-BR",
+    return " · atualizado às " + ultimaAtualizacaoOk.toLocaleTimeString("pt-BR",
       { hour: "2-digit", minute: "2-digit" });
   }
 
@@ -2394,7 +2396,7 @@
       restaurarDigitacao(foto);
       jaCarregouUmaVez = true;
       ultimaAtualizacaoOk = new Date();
-      seloFonte("planilha 2027 ao vivo" + horaUltimaAtualizacao(), "selo-vivo");
+      seloFonte("online" + horaUltimaAtualizacao(), "selo-vivo");
       var aviso = $("aviso-erro");
       if (aviso) aviso.hidden = true;
       if (atualizacaoPendente) {
@@ -2408,8 +2410,8 @@
       if (jaCarregouUmaVez) {
         // Falha numa atualização: mantém os dados que já estão na
         // tela, aviso discreto, próxima tentativa no ciclo normal.
-        seloFonte("sem conexão · dados" +
-          (ultimaAtualizacaoOk ? " de" + horaUltimaAtualizacao().replace(" ·", "") : " salvos"),
+        seloFonte("sem conexão" +
+          (ultimaAtualizacaoOk ? horaUltimaAtualizacao() : " · dados salvos"),
           "selo-offline");
         aviso.hidden = false;
         aviso.className = "aviso-erro aviso-discreto";
